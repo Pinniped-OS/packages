@@ -3,6 +3,10 @@ name: Check specs
 on:
   pull_request:
     branches: [main]
+  # The merge queue tests each batch on a temporary gh-readonly-queue/main/*
+  # branch before it lands, so the checks the ruleset requires must run here
+  # too or the queue never moves. See factory's docs/merge-queue.md.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -23,7 +27,7 @@ jobs:
       - id: find
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           # Every top-level folder with a spec file of its own name.
           all=()
@@ -68,3 +72,20 @@ jobs:
         run: |
           read -ra pkgs <<< "${PACKAGES}"
           bash .github/scripts/check-spec.sh "${pkgs[@]}"
+
+  # One check for the ruleset to require. A skipped check (no package
+  # changed) counts as passing.
+  passed:
+    name: Specs checked
+    needs: [changed, self-test, check]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "${RESULTS}"
+          if jq -e 'any(. != "success" and . != "skipped")' <<< "${RESULTS}" > /dev/null; then
+            echo "::error::A required job did not pass"
+            exit 1
+          fi
