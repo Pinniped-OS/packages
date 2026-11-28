@@ -1,0 +1,60 @@
+name: Check specs
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    name: Find changed packages
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.find.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: find
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Every top-level folder with a spec file of its own name.
+          all=()
+          for dir in */; do
+            dir="${dir%/}"
+            [[ -f "${dir}/${dir}.spec" ]] && all+=("${dir}")
+          done
+          if [[ "${EVENT}" == "workflow_dispatch" ]] || [[ -z "${BASE}" ]] \
+             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            packages=("${all[@]}")
+          else
+            packages=()
+            for dir in "${all[@]}"; do
+              if ! git diff --quiet "${BASE}" HEAD -- "${dir}"; then
+                packages+=("${dir}")
+              fi
+            done
+          fi
+          echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
+          echo "Packages to check: ${packages[*]:-none}"
+
+  check:
+    name: rpmlint and source RPM
+    needs: changed
+    if: needs.changed.outputs.packages != ''
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          PACKAGES: ${{ needs.changed.outputs.packages }}
+        run: |
+          read -ra pkgs <<< "${PACKAGES}"
+          bash .github/scripts/check-spec.sh "${pkgs[@]}"
