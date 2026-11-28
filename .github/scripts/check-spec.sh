@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Lint a package's spec, fetch its sources and build its source RPM.
+# Runs inside a Fedora container: check-spec.sh <package-dir> [...]
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+    echo "usage: $0 <package-dir> [...]" >&2
+    exit 2
+fi
+
+dnf -y install --setopt=install_weak_deps=False \
+    rpm-build rpmdevtools rpmlint >/dev/null
+
+top="$(mktemp -d)"
+status=0
+
+for pkg in "$@"; do
+    pkg="${pkg%/}"
+    spec="${pkg}/$(basename "${pkg}").spec"
+    echo "::group::${pkg}"
+    if [[ ! -f "${spec}" ]]; then
+        echo "::error file=${pkg}::missing ${spec}"
+        status=1
+        echo "::endgroup::"
+        continue
+    fi
+
+    rpmlint "${spec}" || status=1
+
+    src="${top}/${pkg}/SOURCES"
+    mkdir -p "${src}"
+    cp -a "${pkg}/." "${src}/"
+    spectool --get-files --directory "${src}" "${spec}" || status=1
+    rpmbuild -bs \
+        --define "_topdir ${top}/${pkg}" \
+        --define "_sourcedir ${src}" \
+        "${spec}" || status=1
+    echo "::endgroup::"
+done
+
+exit "${status}"
