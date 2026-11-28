@@ -45,6 +45,16 @@ jobs:
           echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
           echo "Packages to check: ${packages[*]:-none}"
 
+  self-test:
+    name: Test the spec checks
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the fixture package
+        working-directory: .github/tests
+        run: bash ../scripts/check-spec.sh pinniped-hello
+
   check:
     name: rpmlint and source RPM
     needs: changed
