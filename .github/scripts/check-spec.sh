@@ -9,7 +9,7 @@ if [[ $# -eq 0 ]]; then
 fi
 
 dnf -y install --setopt=install_weak_deps=False \
-    rpm-build rpmdevtools rpmlint >/dev/null
+    python3 rpm-build rpmdevtools rpmlint >/dev/null
 
 top="$(mktemp -d)"
 status=0
@@ -39,6 +39,7 @@ for pkg in "$@"; do
             echo "::error file=${spec}::spec is not generated from the shared template"
             status=1
         fi
+        python3 "${shared}/scripts/check-patches.py" "${pkg}" || status=1
     fi
     spectool --get-files --directory "${src}" "${spec}" || status=1
     rpmbuild -bs \
