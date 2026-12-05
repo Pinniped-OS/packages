@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# composefs uses overlayfs, EROFS and a loop device, not CONFIG_COMPOSEFS:
+# https://github.com/ostreedev/ostree/blob/main/docs/composefs.md#requirements
+# https://github.com/containers/composefs#the-reliability-of-disk-images-the-flexibility-of-files
+
+["category:bootc".">=0.0.0"."all"]
+# These must be available before the initramfs can load modules.
+BINFMT_ELF = "builtin"
+BINFMT_SCRIPT = "builtin"
+BLK_DEV_INITRD = "builtin"
+DEVTMPFS = "builtin"
+PROC_FS = "builtin"
+SYSFS = "builtin"
+TMPFS = "builtin"
+
+# Filesystems and storage used by bootc/composefs. Modular support is OK
+# provided the kernel package puts the modules in the initramfs.
+BLK_DEV_LOOP = "y"
+EROFS_FS = "y"
+OVERLAY_FS = "y"
+OVERLAY_FS_REDIRECT_DIR = "y"
+OVERLAY_FS_METACOPY = "y"
+FS_VERITY = "y"
+EXT4_FS = "y"
+EXT4_FS_SECURITY = "y"
+TMPFS_XATTR = "y"
+
+# Fedora uses SELinux as an LSM; the LSM ordering can vary by kernel.
+AUDIT = "y"
+SECURITY = "y"
+SECURITYFS = "y"
+SECURITY_NETWORK = "y"
+SECURITY_SELINUX = "y"
+SECURITY_SELINUX_BOOTPARAM = "y"
+LSM = ["selinux"]
