@@ -14,6 +14,8 @@ CONSTRAINT = re.compile(r"^(>=|<=|>|<|=)(.+)$")
 OPTION = re.compile(r"^[A-Z0-9_]+$")
 ASSIGNMENT = re.compile(r"^CONFIG_([A-Z0-9_]+)=(.*)$")
 UNSET = re.compile(r"^# CONFIG_([A-Z0-9_]+) is not set$")
+ARCHITECTURES = ("aarch64", "armhf", "armv7", "loongarch64", "ppc64le",
+                 "riscv64", "s390x", "x86", "x86_64")
 
 
 def version(value):
@@ -147,7 +149,7 @@ def main():
     parser.add_argument("config", type=Path, help="kernel .config")
     parser.add_argument("--rules", type=Path, action="append", required=True, help="TOML rule file (repeatable)")
     parser.add_argument("--set", dest="sets", action="append", required=True, help="rule set or alias (repeatable)")
-    parser.add_argument("--arch", required=True, help="pmaports architecture, e.g. aarch64 or x86_64")
+    parser.add_argument("--arch", required=True, choices=ARCHITECTURES, help="pmaports architecture")
     parser.add_argument("--kernel-version", required=True, help="upstream kernel version, e.g. 6.12.3")
     args = parser.parse_args()
 
