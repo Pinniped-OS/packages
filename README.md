@@ -78,9 +78,25 @@ that changed:
 Where the binary RPMs get built and published (COPR, or this repo's own CI) is
 still open in #1. These checks work either way.
 
-CI also tests the kernel config checker against passing and failing fixtures.
-There are no kernel specs here yet, so this does **not** check any kernel RPMs
-until those specs call it.
+CI also tests the kernel config checker against passing and failing fixtures,
+and generates and checks the final configuration of each changed `linux-*`
+package without compiling it. Changes to shared kernel inputs also recheck
+all kernel packages.
+
+Kernel specs are generated from each package's `kernel-soc.defines` and the
+shared `.github/kernel/kernel-soc.spec.in`. After editing either, regenerate:
+
+```bash
+cat linux-sdm845/kernel-soc.defines .github/kernel/kernel-soc.spec.in > linux-sdm845/linux-sdm845.spec
+```
+
+The SDM845 tree currently uses the unpatched Linux 7.3 release and a pinned
+Fedora ARK aarch64 config. Future carried patches belong in `linux-sdm845/`
+with `Link:` and `Pinniped-Issue:` trailers. `%prep` verifies both downloads;
+`%build` and CI use the same merge and checker script. Binary builds install
+the ZBOOT image as `vmlinuz` and SDM845 DTBs below
+`/usr/lib/modules/<kernel-release>/`. Per-SoC TOML rules also check that the
+drivers needed by the supported devices remain enabled in the final config.
 
 ## Checking kernel configurations
 
@@ -115,13 +131,9 @@ checking `.config` cannot verify that or the device-specific boot/storage
 drivers, initramfs compression, filesystem backing store, bootloader, or
 runtime SELinux policy, enforcing mode and kernel command-line overrides.
 
-When #20 adds a kernel spec, package the checker and both TOML files as RPM
-sources (including the pmaports license), add `BuildRequires: python3 >= 3.11`,
-and invoke the checker from `%build` after generating `.config`, using
-`%{SOURCE...}` paths and the actual version, architecture and applicable
-sets. Do not ignore its exit status. This makes a failed rule fail the binary
-RPM build in COPR or another builder as well as local builds; the existing
-source-RPM check alone does not execute `%build`.
+The shared kernel spec packages the checker, both TOML files and the pmaports
+license as RPM sources. It invokes the checker from `%build` after generating
+`.config`; a failed rule fails both a binary RPM build and the config CI job.
 
 Run the checker's self-tests locally with:
 

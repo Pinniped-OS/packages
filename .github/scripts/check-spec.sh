@@ -13,6 +13,7 @@ dnf -y install --setopt=install_weak_deps=False \
 
 top="$(mktemp -d)"
 status=0
+shared="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 for pkg in "$@"; do
     pkg="${pkg%/}"
@@ -30,6 +31,15 @@ for pkg in "$@"; do
     src="${top}/${pkg}/SOURCES"
     mkdir -p "${src}"
     cp -a "${pkg}/." "${src}/"
+    if [[ "$(basename "${pkg}")" == linux-* ]]; then
+        cp "${shared}/scripts/configure-soc-kernel.sh" \
+           "${shared}/scripts/kconfig-check.py" "${shared}/kconfig/"*.toml \
+           "${shared}/kconfig/LICENSE.pmaports" "${src}/"
+        if ! cat "${pkg}/kernel-soc.defines" "${shared}/kernel/kernel-soc.spec.in" | cmp -s - "${spec}"; then
+            echo "::error file=${spec}::spec is not generated from the shared template"
+            status=1
+        fi
+    fi
     spectool --get-files --directory "${src}" "${spec}" || status=1
     rpmbuild -bs \
         --define "_topdir ${top}/${pkg}" \
