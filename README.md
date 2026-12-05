@@ -98,6 +98,26 @@ the ZBOOT image as `vmlinuz` and SDM845 DTBs below
 `/usr/lib/modules/<kernel-release>/`. Per-SoC TOML rules also check that the
 drivers needed by the supported devices remain enabled in the final config.
 
+### Following Linux releases
+
+Every Monday, the `Bump SoC kernels` workflow checks kernel.org for a newer
+Linus release. If there is one, it opens a pull request that moves each
+`linux-<soc>` package to it (`.github/scripts/bump-soc-kernels.py`):
+
+- The new tarball is pinned by the sha256 in kernel.org's `sha256sums.asc`.
+- The Fedora ARK config is pinned to the newest rawhide dist-git commit that
+  builds that release. If Fedora hasn't reached the release yet, the old
+  config stays and the pull request says so.
+
+Packages that carry patches need their `pinniped/<soc>` branch rebased,
+tagged and exported before the pull request merges; the pull request says
+which ones. Run the workflow by hand with a version to move to a specific
+release.
+
+The workflow opens its pull request with the `KERNEL_BUMP_TOKEN` secret.
+Without it, Actions can't open pull requests here, and a pull request opened
+with `GITHUB_TOKEN` wouldn't start CI.
+
 ## Checking kernel configurations
 
 The checker needs Python 3.11 or newer (for `tomllib`). Run it on the **final**
