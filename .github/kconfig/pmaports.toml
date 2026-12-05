@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Imported from postmarketOS pmaports kconfigcheck.toml at aa96d3407bd05c36b9470bd488aa8e402744c557:
 # https://gitlab.postmarketos.org/postmarketOS/pmaports/-/blob/aa96d3407bd05c36b9470bd488aa8e402744c557/kconfigcheck.toml
-# GPL-3.0; see LICENSE.pmaports.
+# GPL-3.0; see LICENSE.pmaports. Modified only to add this header and
+# remove trailing whitespace.
 #
 # pmaports CI and "pmbootstrap kconfig check" use this file to ensure our
 # kernels have certain kernel config options set. Which categories are checked
@@ -739,7 +740,7 @@ SECURITY_SELINUX_BOOTPARAM = "y"
 # lockdown on the cmdline. This makes it harder for attackers to disable
 # lockdown, but also makes it harder for users as well, since only a
 # rebuild of the kernel can disable it.
-LOCK_DOWN_KERNEL_FORCE_INTEGRITY = "y" 
+LOCK_DOWN_KERNEL_FORCE_INTEGRITY = "y"
 
 # Wine / Proton support
 ["category:wine".">=6.14.0"."all"]
