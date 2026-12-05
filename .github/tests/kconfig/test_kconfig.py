@@ -71,9 +71,11 @@ class KconfigCheckTests(unittest.TestCase):
                 '["category:example".">=6.1 <6.2"."x86_64"]\n'
                 'ENABLED = "y"\nDISABLED = "n"\nBUILTIN = "builtin"\n'
                 'TEXT = "abc"\nLIST = ["one", "two"]\n'
+                'SCSI_DC395x = "y"\nMT76x02_LIB = "n"\n'
             )
             config.write_text('CONFIG_ENABLED=m\nCONFIG_BUILTIN=y\n'
-                              'CONFIG_TEXT="abc"\nCONFIG_LIST="two,one"\n')
+                              'CONFIG_TEXT="abc"\nCONFIG_LIST="two,one"\n'
+                              'CONFIG_SCSI_DC395x=m\n# CONFIG_MT76x02_LIB is not set\n')
             args = ("--rules", str(rules), "--set", "group",
                     "--arch", "x86_64", "--kernel-version", "6.1")
             result = self.run_check(config, *args)

@@ -11,9 +11,9 @@ from pathlib import Path
 
 VERSION = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-_]rc(\d+))?$")
 CONSTRAINT = re.compile(r"^(>=|<=|>|<|=)(.+)$")
-OPTION = re.compile(r"^[A-Z0-9_]+$")
-ASSIGNMENT = re.compile(r"^CONFIG_([A-Z0-9_]+)=(.*)$")
-UNSET = re.compile(r"^# CONFIG_([A-Z0-9_]+) is not set$")
+OPTION = re.compile(r"^[A-Za-z0-9_]+$")
+ASSIGNMENT = re.compile(r"^CONFIG_([A-Za-z0-9_]+)=(.*)$")
+UNSET = re.compile(r"^# CONFIG_([A-Za-z0-9_]+) is not set$")
 ARCHITECTURES = ("aarch64", "armhf", "armv7", "loongarch64", "ppc64le",
                  "riscv64", "s390x", "x86", "x86_64")
 
