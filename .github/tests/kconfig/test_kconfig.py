@@ -61,6 +61,26 @@ class KconfigCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(option, result.stderr)
 
+    def test_sdm845_device_rules(self):
+        rules = ROOT / "linux-sdm845/sdm845.toml"
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "config"
+            options = ("ARCH_QCOM", "EFI_ZBOOT", "DRM_MSM",
+                       "DRM_PANEL_SAMSUNG_SOFEF00", "DRM_PANEL_SAMSUNG_S6E3FC2X01",
+                       "RMI4_CORE", "RMI4_I2C", "QCOM_Q6V5_MSS", "QCOM_Q6V5_PAS",
+                       "QCOM_IPA", "ATH10K_SNOC")
+            config.write_text("".join(f"CONFIG_{option}=y\n" for option in options))
+            args = ("--rules", str(rules), "--set", "soc",
+                    "--arch", "aarch64", "--kernel-version", "7.3")
+            result = self.run_check(config, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config.write_text(config.read_text().replace(
+                "CONFIG_DRM_PANEL_SAMSUNG_SOFEF00=y",
+                "# CONFIG_DRM_PANEL_SAMSUNG_SOFEF00 is not set"))
+            result = self.run_check(config, *args)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("CONFIG_DRM_PANEL_SAMSUNG_SOFEF00:", result.stderr)
+
     def test_rule_semantics_and_input_errors(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
@@ -71,9 +91,11 @@ class KconfigCheckTests(unittest.TestCase):
                 '["category:example".">=6.1 <6.2"."x86_64"]\n'
                 'ENABLED = "y"\nDISABLED = "n"\nBUILTIN = "builtin"\n'
                 'TEXT = "abc"\nLIST = ["one", "two"]\n'
+                'SCSI_DC395x = "y"\nMT76x02_LIB = "n"\n'
             )
             config.write_text('CONFIG_ENABLED=m\nCONFIG_BUILTIN=y\n'
-                              'CONFIG_TEXT="abc"\nCONFIG_LIST="two,one"\n')
+                              'CONFIG_TEXT="abc"\nCONFIG_LIST="two,one"\n'
+                              'CONFIG_SCSI_DC395x=m\n# CONFIG_MT76x02_LIB is not set\n')
             args = ("--rules", str(rules), "--set", "group",
                     "--arch", "x86_64", "--kernel-version", "6.1")
             result = self.run_check(config, *args)

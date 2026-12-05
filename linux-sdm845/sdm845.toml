@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+["category:soc".">=0.0.0"."aarch64"]
+ARCH_QCOM = "builtin"
+EFI_ZBOOT = "builtin"
+DRM_MSM = "y"
+DRM_PANEL_SAMSUNG_SOFEF00 = "y"
+DRM_PANEL_SAMSUNG_S6E3FC2X01 = "y"
+RMI4_CORE = "y"
+RMI4_I2C = "y"
+QCOM_Q6V5_MSS = "y"
+QCOM_Q6V5_PAS = "y"
+QCOM_IPA = "y"
+ATH10K_SNOC = "y"

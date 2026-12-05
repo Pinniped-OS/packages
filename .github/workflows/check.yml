@@ -41,7 +41,11 @@ jobs:
           else
             packages=()
             for dir in "${all[@]}"; do
-              if ! git diff --quiet "${BASE}" HEAD -- "${dir}"; then
+              if ! git diff --quiet "${BASE}" HEAD -- "${dir}" \
+                 || { [[ "${dir}" == linux-* ]] && ! git diff --quiet "${BASE}" HEAD -- \
+                   .github/kernel .github/kconfig .github/scripts/kconfig-check.py \
+                   .github/scripts/configure-soc-kernel.sh .github/scripts/check-spec.sh \
+                   .github/workflows/check.yml; }; then
                 packages+=("${dir}")
               fi
             done
@@ -80,11 +84,45 @@ jobs:
           read -ra pkgs <<< "${PACKAGES}"
           bash .github/scripts/check-spec.sh "${pkgs[@]}"
 
+  kernel-config:
+    name: Check merged kernel configurations
+    needs: changed
+    if: needs.changed.outputs.packages != ''
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - env:
+          PACKAGES: ${{ needs.changed.outputs.packages }}
+        run: |
+          set -euo pipefail
+          read -ra pkgs <<< "${PACKAGES}"
+          kernels=()
+          for pkg in "${pkgs[@]}"; do
+            [[ "${pkg}" == linux-* ]] && kernels+=("${pkg}")
+          done
+          if (( ${#kernels[@]} == 0 )); then exit 0; fi
+          dnf -y install --setopt=install_weak_deps=False \
+            rpm-build rpmdevtools make gcc gcc-aarch64-linux-gnu flex bison bc xz tar python3
+          top="$(mktemp -d)"
+          for pkg in "${kernels[@]}"; do
+            spec="${pkg}/${pkg}.spec"
+            src="${top}/${pkg}/SOURCES"
+            mkdir -p "${src}"
+            cp -a "${pkg}/." "${src}/"
+            cp .github/scripts/configure-soc-kernel.sh .github/scripts/kconfig-check.py \
+              .github/kconfig/*.toml .github/kconfig/LICENSE.pmaports "${src}/"
+            spectool --get-files --directory "${src}" "${spec}"
+            rpmbuild -bc --nodeps --target aarch64 \
+              --define "_topdir ${top}/${pkg}" --define "_sourcedir ${src}" \
+              --define 'config_check_only 1' "${spec}"
+          done
+
   # One check for the ruleset to require. A skipped check (no package
   # changed) counts as passing.
   passed:
     name: Specs checked
-    needs: [changed, self-test, kconfig-self-test, check]
+    needs: [changed, self-test, kconfig-self-test, check, kernel-config]
     if: always()
     runs-on: ubuntu-24.04
     steps:

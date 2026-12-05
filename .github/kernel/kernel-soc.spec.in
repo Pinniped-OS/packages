@@ -1,0 +1,59 @@
+# Generated from kernel-soc.defines and .github/kernel/kernel-soc.spec.in.
+# Regenerate the package spec after changing either input.
+Name:           linux-%{soc}
+Version:        %{kernel_version}
+Release:        1%{?dist}
+Summary:        Linux kernel for %{soc} devices
+License:        GPL-2.0-only
+URL:            %{tree_url}
+Source0:        %{tree_source}
+Source1:        %{ark_config_url}
+Source2:        %{soc}.config
+Source3:        configure-soc-kernel.sh
+Source4:        kconfig-check.py
+Source5:        pmaports.toml
+Source6:        bootc.toml
+Source7:        LICENSE.pmaports
+Source8:        %{soc}.toml
+
+ExclusiveArch:  aarch64
+BuildRequires:  bc, bison, flex, gcc, gcc-aarch64-linux-gnu, make
+BuildRequires:  elfutils-libelf-devel, kmod, openssl-devel, perl, python3 >= 3.11, xz
+
+%description
+Linux kernel for %{soc} devices based on the Fedora ARK configuration.
+
+%prep
+echo "%{tree_sha256}  %{SOURCE0}" | sha256sum -c
+echo "%{ark_sha256}  %{SOURCE1}" | sha256sum -c
+%setup -q -n %{tree_dir}
+
+%build
+bash %{SOURCE3} %{SOURCE1} %{SOURCE2} %{SOURCE4} %{SOURCE5} %{SOURCE6} %{kernel_version} %{SOURCE8}
+%if ! 0%{?config_check_only}
+make %{?_smp_mflags} ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+    LOCALVERSION=-%{release}.%{_target_cpu}+%{soc} vmlinuz.efi modules dtbs
+%endif
+
+%install
+%if ! 0%{?config_check_only}
+kver=$(make -s ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+    LOCALVERSION=-%{release}.%{_target_cpu}+%{soc} kernelrelease)
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+    LOCALVERSION=-%{release}.%{_target_cpu}+%{soc} \
+    INSTALL_MOD_PATH=%{buildroot}%{_prefix} modules_install
+rm -f %{buildroot}%{_prefix}/lib/modules/$kver/build
+install -Dm0644 arch/arm64/boot/vmlinuz.efi \
+    %{buildroot}%{_prefix}/lib/modules/$kver/vmlinuz
+install -d %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/qcom
+install -m0644 arch/arm64/boot/dts/qcom/%{soc}-*.dtb \
+    %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/qcom/
+%endif
+
+%files
+%license COPYING
+%{_prefix}/lib/modules/*
+
+%changelog
+* Sat Dec 05 2026 Pinniped OS <noreply@pinniped-os.invalid> - 7.3.0-1
+- Add SoC kernel based on Fedora ARK configuration

@@ -18,8 +18,8 @@ TMPFS = "builtin"
 BLK_DEV_LOOP = "y"
 EROFS_FS = "y"
 OVERLAY_FS = "y"
-OVERLAY_FS_REDIRECT_DIR = "y"
-OVERLAY_FS_METACOPY = "y"
+# composefs supplies redirect_dir and metacopy as mount options; the kernel
+# defaults OVERLAY_FS_REDIRECT_DIR and OVERLAY_FS_METACOPY need not be enabled.
 FS_VERITY = "y"
 EXT4_FS = "y"
 EXT4_FS_SECURITY = "y"
