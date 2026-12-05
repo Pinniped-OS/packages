@@ -19,6 +19,8 @@ For each kernel, firmware or bootloader, use the first suitable source:
 3. A spec in this repository, ported from Nura's postmarketOS device packages.
 
 Record each device's sources in [the device inventory](docs/devices.md).
+[docs/kernels.md](docs/kernels.md) says when a device can drop its
+`linux-<soc>` kernel for Fedora's, and how.
 
 ## Layout
 
