@@ -1,0 +1,175 @@
+name: Build RPMs
+
+# Builds the binary RPMs of each changed package for Fedora 45, in a clean
+# fedora:45 container per package and architecture, then installs and lints
+# them and keeps them as a short-lived workflow artifact. It publishes
+# nothing: where RPMs get published is still open in #1.
+#
+# Kernels (linux-*) are NOT built by default. A full kernel build takes
+# hours, close to the 6-hour limit of a GitHub-hosted job. To build one:
+#   - on a pull request, add the "build-kernels" label (every later push
+#     then rebuilds the kernel until the label is removed), or
+#   - run this workflow by hand with "kernels" ticked.
+# The merge queue never builds kernels.
+#
+# Not a required check yet. "RPMs built" below is the one stable check name
+# to require if it becomes one; merge-order.yml's workflow_run list would
+# then need this workflow too.
+
+on:
+  pull_request:
+    branches: [main]
+    # labeled, so adding build-kernels starts a run. Every labeled run is a
+    # full run: a quick pass here would replace a failing result.
+    types: [opened, synchronize, reopened, labeled]
+  # The merge queue tests each batch on a temporary gh-readonly-queue/main/*
+  # branch, so a check it may one day require must run here too. See
+  # factory's docs/merge-queue.md.
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Package folders to build, space-separated (empty for all)
+        type: string
+        default: ""
+      kernels:
+        description: Also build kernel (linux-*) packages, which takes hours
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changed:
+    name: Find packages to build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.find.outputs.packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: find
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          REQUESTED: ${{ inputs.packages }}
+        # Copied from check.yml's "Find changed packages" rather than shared,
+        # so the two workflows can change independently. Differences: a change
+        # to this workflow or its scripts builds every package and the test
+        # fixture, and a hand run can name packages.
+        run: |
+          set -euo pipefail
+          # Every top-level folder with a spec file of its own name.
+          all=()
+          for dir in */; do
+            dir="${dir%/}"
+            [[ -f "${dir}/${dir}.spec" ]] && all+=("${dir}")
+          done
+          fixture=.github/tests/pinniped-hello
+          build_files=(.github/workflows/build.yml .github/rpmlint.toml .github/scripts/build-rpm.sh
+            .github/scripts/build-plan.sh)
+          kernel_files=(.github/kernel .github/kconfig .github/scripts/kconfig-check.py
+            .github/scripts/configure-soc-kernel.sh)
+          packages=()
+          if [[ "${EVENT}" == "workflow_dispatch" ]]; then
+            read -ra requested <<< "${REQUESTED}"
+            if (( ${#requested[@]} == 0 )); then
+              packages=("${all[@]}" "${fixture}")
+            fi
+            for pkg in "${requested[@]}"; do
+              pkg="${pkg%/}"
+              if [[ " ${all[*]} ${fixture} " != *" ${pkg} "* ]]; then
+                echo "::error::${pkg} is not a package folder"
+                exit 1
+              fi
+              packages+=("${pkg}")
+            done
+          elif [[ -z "${BASE}" ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            packages=("${all[@]}")
+          elif ! git diff --quiet "${BASE}" HEAD -- "${build_files[@]}"; then
+            packages=("${all[@]}" "${fixture}")
+          else
+            for dir in "${all[@]}"; do
+              if ! git diff --quiet "${BASE}" HEAD -- "${dir}" \
+                 || { [[ "${dir}" == linux-* ]] \
+                      && ! git diff --quiet "${BASE}" HEAD -- "${kernel_files[@]}"; }; then
+                packages+=("${dir}")
+              fi
+            done
+          fi
+          echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
+          echo "Packages to build: ${packages[*]:-none}"
+
+  plan:
+    name: Choose architectures
+    needs: changed
+    if: needs.changed.outputs.packages != ''
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          PACKAGES: ${{ needs.changed.outputs.packages }}
+          KERNELS: ${{ inputs.kernels || contains(github.event.pull_request.labels.*.name, 'build-kernels') }}
+        run: |
+          read -ra pkgs <<< "${PACKAGES}"
+          bash .github/scripts/build-plan.sh "${pkgs[@]}"
+
+  build:
+    name: ${{ matrix.name }} (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.matrix != '' && needs.plan.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - env:
+          PACKAGE: ${{ matrix.package }}
+        run: bash .github/scripts/build-rpm.sh "${PACKAGE}" rpms
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rpms-${{ matrix.name }}-${{ matrix.arch }}
+          path: rpms/
+          if-no-files-found: error
+          retention-days: 7
+
+  # One check to require later. A skipped job (nothing to build) counts as
+  # passing, so a pull request that changes no package passes in seconds.
+  passed:
+    name: RPMs built
+    needs: [changed, plan, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "${RESULTS}"
+          if jq -e 'any(. != "success" and . != "skipped")' <<< "${RESULTS}" > /dev/null; then
+            echo "::error::A build job did not pass"
+            exit 1
+          fi

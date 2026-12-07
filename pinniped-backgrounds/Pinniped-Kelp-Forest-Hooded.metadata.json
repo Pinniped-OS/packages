@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "The Pinniped OS Authors"
+            }
+        ],
+        "Id": "Pinniped-Kelp-Forest-Hooded",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Kelp Forest, Hooded"
+    }
+}
