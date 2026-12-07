@@ -100,6 +100,27 @@ The replacement still lacks the PNGs that other packages read from
 logo) and `system-logo-white.png`. The branding release needs to provide those
 before images use it.
 
+## Chromebook audio
+
+[`chromebook-audio`](chromebook-audio/) packages the configuration files from
+WeirdTreeThing's
+[chromebook-linux-audio](https://github.com/WeirdTreeThing/chromebook-linux-audio)
+and its UCM overlay
+[alsa-ucm-conf-cros](https://github.com/WeirdTreeThing/alsa-ucm-conf-cros),
+each pinned to a commit and checked against a SHA-256 sum. It is for x86_64
+Chromebooks on MrChromebox's UEFI firmware. Nothing from the upstream
+`setup-audio` script runs. The firmware and topology blobs, and UCM files
+that would replace alsa-ucm's, are left out; the spec says why.
+
+| Package | Installs | Applies to |
+| --- | --- | --- |
+| `chromebook-audio` | Pulls in the two UCM packages below | |
+| `chromebook-audio-intel-sof` | UCM for the I2S cards of Intel SOF Chromebooks (Geminilake to Meteor Lake) in `/usr/share/alsa/ucm2`, and `sof-rpl-*` topology names pointing at alsa-sof-firmware's `sof-adl-*` files | Only sound cards with those driver names |
+| `chromebook-audio-intel-avs` | UCM for Skylake, Kaby Lake and Apollo Lake Chromebooks on the AVS driver | Only `avs_*` cards on boards alsa-ucm doesn't name |
+| `chromebook-audio-intel-sof-options` | `dmic_num=4` for the SOF HDA driver in `/usr/lib/modprobe.d` | Every machine on SOF |
+| `chromebook-audio-intel-avs-options` | AVS card names and firmware check, and the MAX98357A amplifier turned off, in `/usr/lib/modprobe.d` | Every machine on AVS |
+| `chromebook-audio-wireplumber` | WirePlumber headroom and Pro Audio rules | Every machine |
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
