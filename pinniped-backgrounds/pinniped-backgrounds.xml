@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Kelp Forest</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day.svg</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night.svg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest (portrait)</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day-portrait.svg</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night-portrait.svg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Ringed</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-ringed.svg</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#0a2328</pcolor>
+    <scolor>#0a2328</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Hooded</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-hooded.svg</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#0a2328</pcolor>
+    <scolor>#0a2328</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Leopard</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-leopard.svg</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#0a2328</pcolor>
+    <scolor>#0a2328</scolor>
+  </wallpaper>
+</wallpapers>
