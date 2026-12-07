@@ -109,8 +109,10 @@ that changed:
 - `spectool` to download its sources
 - `rpmbuild -bs` to make the source RPM
 
-Where the binary RPMs get built and published (COPR, or this repo's own CI) is
-still open in #1. These checks work either way.
+CI also builds the binary RPMs of each changed package, installs them and
+lints them; see [docs/ci.md](docs/ci.md). Kernels are built only on request.
+Where the RPMs get published (COPR, or a repository of our own) is still open
+in #1.
 
 CI also tests the kernel config checker against passing and failing fixtures,
 and generates and checks the final configuration of each changed `linux-*`
