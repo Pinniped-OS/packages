@@ -77,12 +77,12 @@ spec. To move to a new release, change `Version:` and the sums.
 
 | Package | Installs |
 | --- | --- |
-| [`pinniped-logos`](pinniped-logos/) | The `pinniped-os` icon in hicolor (8 PNG sizes and SVG), the logos and lockups as `/usr/share/pixmaps/pinniped-os-*.svg`, and the favicon in `/usr/share/pinniped-logos/` |
-| [`pinniped-backgrounds`](pinniped-backgrounds/) | The kelp forest wallpapers in `/usr/share/backgrounds/pinniped/`, a GNOME background list with day and night as light and dark, and Plasma wallpaper packages, with portrait files for phones |
+| [`pinniped-logos`](pinniped-logos/) | The `pinniped-os` icon in hicolor (8 PNG sizes, SVG and `pinniped-os-symbolic`), the logos and lockups as `/usr/share/pixmaps/pinniped-os-*.svg`, and in `/usr/share/pinniped-logos/` the favicon and the terminal art (`fastfetch.txt` with fastfetch colour placeholders, plain `pinniped.txt`) |
+| [`pinniped-backgrounds`](pinniped-backgrounds/) | The kelp forest wallpapers (Sea Green and the Ringed, Hooded and Leopard tints; day and night; landscape and portrait) as PNG and SVG in `/usr/share/backgrounds/pinniped/`, a GNOME background list with day and night as light and dark, and Plasma wallpaper packages that pick the portrait files on phones. Both use the PNGs |
 | [`plymouth-theme-pinniped`](plymouth-theme-pinniped/) | The boot splash in `/usr/share/plymouth/themes/pinniped/` |
 
-They only install files. Which wallpaper, icon and Plymouth theme an image
-uses is set in the factory, not by these packages.
+They only install files. Which wallpaper, icon, fastfetch logo and Plymouth
+theme an image uses is set in the factory, not by these packages.
 
 By default `pinniped-logos` installs beside `fedora-logos` and owns none of its
 files. Whether images replace `fedora-logos` is still open (#59). Building with

@@ -8,11 +8,11 @@
 # file are MIT; the images are artwork, under CC-BY-SA-4.0.
 %global branding_url https://github.com/Pinniped-OS/branding
 %global branding_dir pinniped-branding-v%{version}
-%global tarball_sha256 148b0d1fa98f0eb7f89ca79278094848deea5b9c57cfeb7f158ffd7d3d3573d7
-%global raster_sha256 872a57b26092a58094f057bbd19fb080c06e85d4b58426f05fd99853a9b917d5
+%global tarball_sha256 a7956508ed3cfca32d3e972932048be6b667d1166f1c65306231c2d07b773e83
+%global raster_sha256 15f0f925ed4fdfd3c846a880a03a5aa8012043c17a789d999344f8c5fe509601
 
 Name:           plymouth-theme-pinniped
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Pinniped OS boot splash for Plymouth
 License:        MIT AND CC-BY-SA-4.0
@@ -45,9 +45,13 @@ install -pm0644 raster/plymouth/pinniped/* \
     %{buildroot}%{_datadir}/plymouth/themes/pinniped/
 
 %files
-%license LICENSE.md LICENSES/MIT.txt
+%license LICENSE.md LICENSES/CC-BY-SA-4.0.txt LICENSES/MIT.txt
 %{_datadir}/plymouth/themes/pinniped/
 
 %changelog
+* Sun Dec 06 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.1.1-1
+- Update to branding v0.1.1; the theme files are unchanged
+- Add the CC BY-SA 4.0 licence text
+
 * Sun Dec 06 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.1.0-1
 - Package the Plymouth theme from branding v0.1.0
