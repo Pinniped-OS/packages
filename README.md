@@ -126,13 +126,40 @@ shared `.github/kernel/kernel-soc.spec.in`. After editing either, regenerate:
 cat linux-sdm845/kernel-soc.defines .github/kernel/kernel-soc.spec.in > linux-sdm845/linux-sdm845.spec
 ```
 
-The SDM845 tree currently uses the unpatched Linux 7.3 release and a pinned
-Fedora ARK aarch64 config. Future carried patches belong in `linux-sdm845/`
-with `Link:` and `Pinniped-Issue:` trailers. `%prep` verifies both downloads;
+Each kernel builds a Linux release tarball from kernel.org, pinned by sha256,
+against a pinned Fedora ARK aarch64 config. `%prep` verifies both downloads;
 `%build` and CI use the same merge and checker script. Binary builds install
-the ZBOOT image as `vmlinuz` and SDM845 DTBs below
+the ZBOOT image as `vmlinuz` and the SoC's DTBs below
 `/usr/lib/modules/<kernel-release>/`. Per-SoC TOML rules also check that the
 drivers needed by the supported devices remain enabled in the final config.
+
+### Carried patches
+
+A SoC's carried patches live as commits on branch `pinniped/<soc>` of
+[Pinniped-OS/linux](https://github.com/Pinniped-OS/linux), on top of the Linux
+release the package builds. They ship here as `linux-<soc>/*.patch` and are
+applied in `%prep`. To add, refresh or drop one:
+
+1. Cherry-pick it onto `pinniped/<soc>` with two trailers: `Link:` to its
+   source (lore, or the community tree's commit) and
+   `Pinniped-Issue: Pinniped-OS/packages#<n>` for the issue tracking it
+   upstream. Drop a patch by reverting it out of the branch (or rebasing) once
+   it's merged upstream.
+2. Tag the branch `pinniped-<soc>-v<version>-r<N+1>`, for example
+   `pinniped-sdm845-v7.3-r1`.
+3. Export it, which rewrites the patches, the `Patch` tags in
+   `kernel-soc.defines` and the spec:
+
+   ```bash
+   .github/scripts/export-soc-patches.sh linux-sdm845 pinniped-sdm845-v7.3-r1
+   ```
+
+4. Add the new Kconfig symbols to `<soc>.config`, and the drivers the devices
+   need to `<soc>.toml`, then open a pull request.
+
+The export skips commits that only touch the base branch's own `.github/` and
+`pinniped/` files. CI fails a `linux-*` package whose patches lack either
+trailer or don't match its `Patch` tags (`.github/scripts/check-patches.py`).
 
 ### Following Linux releases
 
