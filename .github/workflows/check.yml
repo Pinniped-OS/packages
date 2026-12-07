@@ -45,6 +45,7 @@ jobs:
                  || { [[ "${dir}" == linux-* ]] && ! git diff --quiet "${BASE}" HEAD -- \
                    .github/kernel .github/kconfig .github/scripts/kconfig-check.py \
                    .github/scripts/configure-soc-kernel.sh .github/scripts/check-spec.sh \
+                   .github/scripts/check-patches.py .github/scripts/export-soc-patches.sh \
                    .github/workflows/check.yml; }; then
                 packages+=("${dir}")
               fi
@@ -69,6 +70,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: python3 -B -m unittest discover -s .github/tests/kconfig -p 'test_*.py' -v
+      - name: Test the carried-patch export and check
+        run: python3 -B -m unittest discover -s .github/tests/patches -p 'test_*.py' -v
 
   check:
     name: rpmlint and source RPM

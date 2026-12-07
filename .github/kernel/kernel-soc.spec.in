@@ -26,7 +26,7 @@ Linux kernel for %{soc} devices based on the Fedora ARK configuration.
 %prep
 echo "%{tree_sha256}  %{SOURCE0}" | sha256sum -c
 echo "%{ark_sha256}  %{SOURCE1}" | sha256sum -c
-%setup -q -n %{tree_dir}
+%autosetup -p1 -n %{tree_dir}
 
 %build
 bash %{SOURCE3} %{SOURCE1} %{SOURCE2} %{SOURCE4} %{SOURCE5} %{SOURCE6} %{kernel_version} %{SOURCE8}
