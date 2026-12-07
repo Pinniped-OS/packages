@@ -1,0 +1,7 @@
+# Shared rpmlint settings for build-rpm.sh, on top of Fedora's defaults.
+#
+# rpmlint spell-checks the Summary and %description of built RPMs against an
+# English dictionary and reports every technical word (favicon, hicolor,
+# pixmaps, fastfetch) as an error. Reviewers catch real typos; the check is
+# only noise here.
+Filters = ["spelling-error"]

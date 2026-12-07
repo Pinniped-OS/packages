@@ -19,6 +19,8 @@ For each kernel, firmware or bootloader, use the first suitable source:
 3. A spec in this repository, ported from Nura's postmarketOS device packages.
 
 Record each device's sources in [the device inventory](docs/devices.md).
+[docs/kernels.md](docs/kernels.md) says when a device can drop its
+`linux-<soc>` kernel for Fedora's, and how.
 
 ## Layout
 
@@ -66,6 +68,38 @@ Device enablement dependencies and configuration for <codename>.
 %files
 ```
 
+## Brand packages
+
+Built from a tagged release of
+[Pinniped-OS/branding](https://github.com/Pinniped-OS/branding): its source
+tarball and its zip of rendered files, both checked against SHA-256 sums in the
+spec. To move to a new release, change `Version:` and the sums.
+
+| Package | Installs |
+| --- | --- |
+| [`pinniped-logos`](pinniped-logos/) | The `pinniped-os` icon in hicolor (8 PNG sizes, SVG and `pinniped-os-symbolic`), the logos and lockups as `/usr/share/pixmaps/pinniped-os-*.svg`, and in `/usr/share/pinniped-logos/` the favicon and the terminal art (`fastfetch.txt` with fastfetch colour placeholders, plain `pinniped.txt`) |
+| [`pinniped-backgrounds`](pinniped-backgrounds/) | The kelp forest wallpapers (Sea Green and the Ringed, Hooded and Leopard tints; day and night; landscape and portrait) as PNG and SVG in `/usr/share/backgrounds/pinniped/`, a GNOME background list with day and night as light and dark, and Plasma wallpaper packages that pick the portrait files on phones. Both use the PNGs |
+| [`plymouth-theme-pinniped`](plymouth-theme-pinniped/) | The boot splash in `/usr/share/plymouth/themes/pinniped/` |
+
+They only install files. Which wallpaper, icon, fastfetch logo and Plymouth
+theme an image uses is set in the factory, not by these packages.
+
+By default `pinniped-logos` installs beside `fedora-logos` and owns none of its
+files. Whether images replace `fedora-logos` is still open (#59). Building with
+`rpmbuild --with system_logos` makes the replacement:
+
+- It provides `system-logos` and `redhat-logos`, as `generic-logos` does, so
+  packages that require `system-logos` (gdm, plymouth-graphics-libs) accept it.
+- It conflicts with `fedora-logos` and `generic-logos`, and adds the
+  `start-here` icons they own.
+- It has no `Obsoletes`, so it never replaces `fedora-logos` by itself. An
+  image opts in with `dnf swap fedora-logos pinniped-logos`.
+
+The replacement still lacks the PNGs that other packages read from
+`fedora-logos`, such as `/usr/share/pixmaps/fedora-gdm-logo.png` (the GDM
+logo) and `system-logo-white.png`. The branding release needs to provide those
+before images use it.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
@@ -75,8 +109,10 @@ that changed:
 - `spectool` to download its sources
 - `rpmbuild -bs` to make the source RPM
 
-Where the binary RPMs get built and published (COPR, or this repo's own CI) is
-still open in #1. These checks work either way.
+CI also builds the binary RPMs of each changed package, installs them and
+lints them; see [docs/ci.md](docs/ci.md). Kernels are built only on request.
+Where the RPMs get published (COPR, or a repository of our own) is still open
+in #1.
 
 CI also tests the kernel config checker against passing and failing fixtures,
 and generates and checks the final configuration of each changed `linux-*`
