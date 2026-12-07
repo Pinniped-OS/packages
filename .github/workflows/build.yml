@@ -19,9 +19,10 @@ name: Build RPMs
 on:
   pull_request:
     branches: [main]
-    # labeled, so adding build-kernels starts a run. Every labeled run is a
-    # full run: a quick pass here would replace a failing result.
-    types: [opened, synchronize, reopened, labeled]
+    # Not labeled: a label event would start a second run that cancels the
+    # first, and the merge order waits on a cancelled check. To build kernels,
+    # add build-kernels and then push, or run the workflow by hand.
+    types: [opened, synchronize, reopened]
   # The merge queue tests each batch on a temporary gh-readonly-queue/main/*
   # branch, so a check it may one day require must run here too. See
   # factory's docs/merge-queue.md.
@@ -159,10 +160,12 @@ jobs:
 
   # One check to require later. A skipped job (nothing to build) counts as
   # passing, so a pull request that changes no package passes in seconds.
+  # Not run when the workflow was cancelled (a newer push replaced it), so a
+  # superseded run leaves no failed "RPMs built" behind.
   passed:
     name: RPMs built
     needs: [changed, plan, build]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - env:

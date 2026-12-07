@@ -40,8 +40,9 @@ plus the `.github/tests/pinniped-hello` fixture.
 
 Either:
 
-- add the `build-kernels` label to the pull request. Every push then
-  rebuilds the kernel until you remove the label; or
+- add the `build-kernels` label to the pull request, then push. Adding the
+  label alone starts nothing. Every push then rebuilds the kernel until you
+  remove the label; or
 - run the workflow by hand: Actions, `Build RPMs`, `Run workflow`. Pick the
   branch, tick `kernels`, and name the package, for example `linux-sdm845`.
 
@@ -52,6 +53,13 @@ gh workflow run build.yml --ref <branch> -f packages=linux-sdm845 -f kernels=tru
 ```
 
 The merge queue never builds kernels.
+
+## Cancelled runs
+
+A new push cancels the run for the older commit, which saves runner time.
+Label events don't start runs: a second run on the same commit would cancel
+the first, and the merge order treats a cancelled check as still waiting, so
+the pull request would never move.
 
 ## Why not mock
 
