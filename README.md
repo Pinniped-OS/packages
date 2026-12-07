@@ -68,6 +68,38 @@ Device enablement dependencies and configuration for <codename>.
 %files
 ```
 
+## Brand packages
+
+Built from a tagged release of
+[Pinniped-OS/branding](https://github.com/Pinniped-OS/branding): its source
+tarball and its zip of rendered files, both checked against SHA-256 sums in the
+spec. To move to a new release, change `Version:` and the sums.
+
+| Package | Installs |
+| --- | --- |
+| [`pinniped-logos`](pinniped-logos/) | The `pinniped-os` icon in hicolor (8 PNG sizes and SVG), the logos and lockups as `/usr/share/pixmaps/pinniped-os-*.svg`, and the favicon in `/usr/share/pinniped-logos/` |
+| [`pinniped-backgrounds`](pinniped-backgrounds/) | The kelp forest wallpapers in `/usr/share/backgrounds/pinniped/`, a GNOME background list with day and night as light and dark, and Plasma wallpaper packages, with portrait files for phones |
+| [`plymouth-theme-pinniped`](plymouth-theme-pinniped/) | The boot splash in `/usr/share/plymouth/themes/pinniped/` |
+
+They only install files. Which wallpaper, icon and Plymouth theme an image
+uses is set in the factory, not by these packages.
+
+By default `pinniped-logos` installs beside `fedora-logos` and owns none of its
+files. Whether images replace `fedora-logos` is still open (#59). Building with
+`rpmbuild --with system_logos` makes the replacement:
+
+- It provides `system-logos` and `redhat-logos`, as `generic-logos` does, so
+  packages that require `system-logos` (gdm, plymouth-graphics-libs) accept it.
+- It conflicts with `fedora-logos` and `generic-logos`, and adds the
+  `start-here` icons they own.
+- It has no `Obsoletes`, so it never replaces `fedora-logos` by itself. An
+  image opts in with `dnf swap fedora-logos pinniped-logos`.
+
+The replacement still lacks the PNGs that other packages read from
+`fedora-logos`, such as `/usr/share/pixmaps/fedora-gdm-logo.png` (the GDM
+logo) and `system-logo-white.png`. The branding release needs to provide those
+before images use it.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
