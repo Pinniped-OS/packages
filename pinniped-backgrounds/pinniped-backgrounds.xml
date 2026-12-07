@@ -3,8 +3,8 @@
 <wallpapers>
   <wallpaper deleted="false">
     <name>Kelp Forest</name>
-    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day.svg</filename>
-    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night.svg</filename-dark>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night.png</filename-dark>
     <options>zoom</options>
     <shade_type>solid</shade_type>
     <pcolor>#1b5e63</pcolor>
@@ -12,8 +12,8 @@
   </wallpaper>
   <wallpaper deleted="false">
     <name>Kelp Forest (portrait)</name>
-    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day-portrait.svg</filename>
-    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night-portrait.svg</filename-dark>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-day-portrait.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-night-portrait.png</filename-dark>
     <options>zoom</options>
     <shade_type>solid</shade_type>
     <pcolor>#1b5e63</pcolor>
@@ -21,26 +21,56 @@
   </wallpaper>
   <wallpaper deleted="false">
     <name>Kelp Forest, Ringed</name>
-    <filename>/usr/share/backgrounds/pinniped/kelp-forest-ringed.svg</filename>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-ringed-day.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-ringed.png</filename-dark>
     <options>zoom</options>
     <shade_type>solid</shade_type>
-    <pcolor>#0a2328</pcolor>
-    <scolor>#0a2328</scolor>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Ringed (portrait)</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-ringed-day-portrait.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-ringed-portrait.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Kelp Forest, Hooded</name>
-    <filename>/usr/share/backgrounds/pinniped/kelp-forest-hooded.svg</filename>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-hooded-day.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-hooded.png</filename-dark>
     <options>zoom</options>
     <shade_type>solid</shade_type>
-    <pcolor>#0a2328</pcolor>
-    <scolor>#0a2328</scolor>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Hooded (portrait)</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-hooded-day-portrait.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-hooded-portrait.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Kelp Forest, Leopard</name>
-    <filename>/usr/share/backgrounds/pinniped/kelp-forest-leopard.svg</filename>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-leopard-day.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-leopard.png</filename-dark>
     <options>zoom</options>
     <shade_type>solid</shade_type>
-    <pcolor>#0a2328</pcolor>
-    <scolor>#0a2328</scolor>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Kelp Forest, Leopard (portrait)</name>
+    <filename>/usr/share/backgrounds/pinniped/kelp-forest-leopard-day-portrait.png</filename>
+    <filename-dark>/usr/share/backgrounds/pinniped/kelp-forest-leopard-portrait.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#1b5e63</pcolor>
+    <scolor>#1b5e63</scolor>
   </wallpaper>
 </wallpapers>
