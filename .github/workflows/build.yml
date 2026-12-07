@@ -159,10 +159,12 @@ jobs:
 
   # One check to require later. A skipped job (nothing to build) counts as
   # passing, so a pull request that changes no package passes in seconds.
+  # Not run when the workflow was cancelled (a newer push replaced it), so a
+  # superseded run leaves no failed "RPMs built" behind to hold the PR back.
   passed:
     name: RPMs built
     needs: [changed, plan, build]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - env:
