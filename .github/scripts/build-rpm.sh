@@ -87,9 +87,9 @@ echo "::endgroup::"
 
 echo "::group::rpmlint"
 dnf -y install --setopt=install_weak_deps=False rpmlint >/dev/null
-lintrc=()
+lintrc=(-c "${shared}/rpmlint.toml")
 if [[ -f "${pkg}/${name}.rpmlintrc" ]]; then
-    lintrc=(-r "${pkg}/${name}.rpmlintrc")
+    lintrc+=(-r "${pkg}/${name}.rpmlintrc")
 fi
 rpmlint "${lintrc[@]}" "${srpms[@]}" "${rpms[@]}"
 echo "::endgroup::"

@@ -74,7 +74,7 @@ jobs:
             [[ -f "${dir}/${dir}.spec" ]] && all+=("${dir}")
           done
           fixture=.github/tests/pinniped-hello
-          build_files=(.github/workflows/build.yml .github/scripts/build-rpm.sh
+          build_files=(.github/workflows/build.yml .github/rpmlint.toml .github/scripts/build-rpm.sh
             .github/scripts/build-plan.sh)
           kernel_files=(.github/kernel .github/kconfig .github/scripts/kconfig-check.py
             .github/scripts/configure-soc-kernel.sh)
