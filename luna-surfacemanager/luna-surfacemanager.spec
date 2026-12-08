@@ -27,11 +27,14 @@
 #   0002 builds against Fedora 45's Qt 6.11 as well as LuneOS's 6.12.
 #        Should go upstream to webOS-ports.
 #
-# Not packaged here, all needed at run time by -base and none in Fedora or
-# this repository yet: the QML modules qml-webos-framework,
-# qml-webos-bridge and qml-webos-components provide (WebOS.Global,
-# WebOSServices, PmLog, Eos.*), luna-service2's luna-send and PmLogCtl,
-# which surface-manager.sh calls but survives without.
+# -base requires the packages of the QML modules its QML imports, which rpm
+# does not see: qml-webos-bridge (WebOSServices), qml-webos-components
+# (WebOS.Global, WebOS.DeveloperTools, PmLog, PmTrace, PerformanceLog) and
+# qml-webos-framework (Eos.Window, Eos.Controls, Eos.Items).
+#
+# Not packaged here, needed at run time by -base and in neither Fedora nor
+# this repository yet: luna-service2's luna-send and PmLogCtl, which
+# surface-manager.sh calls but survives without.
 
 %global commit 57fc6e407b0c61a47f0ffdfef7698af1d15d0117
 %global sha256 8d5d140e53db6ee07dbe558238b01aa1b89205515ea78fd78d25398a1bb4785d
@@ -50,7 +53,7 @@
 
 Name:           luna-surfacemanager
 Version:        2.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The core of the Luna Surface Manager, the webOS compositor
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/luna-surfacemanager
@@ -89,6 +92,10 @@ core of Luna Surface Manager, the Qt Wayland compositor of webOS.
 Summary:        The Luna Surface Manager compositor
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       luna-surfacemanager-conf
+# The QML modules that the WebOSCompositorBase QML imports.
+Requires:       qml-webos-bridge%{?_isa}
+Requires:       qml-webos-components%{?_isa}
+Requires:       qml-webos-framework%{?_isa}
 Requires:       qtwayland-webos%{?_isa}
 Requires:       xkeyboard-config
 
@@ -201,6 +208,10 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 %{_qt6_archdatadir}/mkspecs/modules/qt_lib_weboscompositorextension_private.pri
 
 %changelog
+* Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-2
+- Require the webOS QML modules that -base imports, now that this repository
+  packages them
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-1
 - Package luna-surfacemanager from the webOS-ports fork, built against
   Fedora's Qt 6.11
