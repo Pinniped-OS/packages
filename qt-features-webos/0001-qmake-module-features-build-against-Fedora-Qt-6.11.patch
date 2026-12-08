@@ -1,0 +1,71 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] qmake module features: build against Fedora's Qt 6.11
+
+Applies on top of meta-webos-ports' qtbase 9903 and 9905 patches, which
+restore Qt 5's qmake files for building Qt modules (qt_module.prf and
+friends) and the perl syncqt.pl. qt-features-webos installs the result in
+its own directory instead of patching qtbase, so three things change:
+
+- qt_common.prf asks qtConfig() for the c++11, c++14, c++1z, c++2a, c++2b,
+  c99 and c11 features. Qt 6 no longer defines them (meta-webos-ports puts
+  them back with qtbase patch 9904), and qtConfig() stops qmake with
+  "Could not find feature c++11". Drop the lines: Qt 6 builds C++17 or
+  later anyway.
+- qt_build_paths.prf only generates module headers with syncqt when the
+  source tree has a .git directory. Packages build from tarballs, so always
+  generate them.
+- qt_module_headers.prf runs $$[QT_HOST_LIBEXECS]/syncqt. In Qt 6 that is a
+  different C++ tool with a different command line. Default to the
+  syncqt.pl installed next to these features.
+
+Upstream-Status: Inappropriate [Pinniped OS packaging]
+---
+diff --git a/mkspecs/features/qt_build_paths.prf b/mkspecs/features/qt_build_paths.prf
+index 8e4ef3e..658596d 100644
+--- a/mkspecs/features/qt_build_paths.prf
++++ b/mkspecs/features/qt_build_paths.prf
+@@ -18,8 +18,9 @@ MODULE_BASE_OUTDIR = $$REAL_MODULE_BASE_OUTDIR
+ isEmpty(MODULE_SYNCQT_DIR): MODULE_SYNCQT_DIR = $$MODULE_BASE_INDIR
+ isEmpty(MODULE_QMAKE_OUTDIR): MODULE_QMAKE_OUTDIR = $$MODULE_BASE_OUTDIR
+ 
+-exists($$MODULE_BASE_INDIR/.git): \
+-    CONFIG += git_build
++# Pinniped OS: always generate the module headers. The packages build from
++# release tarballs, which have no .git and no pre-generated include/ tree.
++CONFIG += git_build
+ 
+ !force_independent {
+     # If the module is not built independently, everything ends up in qtbase.
+diff --git a/mkspecs/features/qt_common.prf b/mkspecs/features/qt_common.prf
+index ff07f50..5e86395 100644
+--- a/mkspecs/features/qt_common.prf
++++ b/mkspecs/features/qt_common.prf
+@@ -14,13 +14,6 @@ CONFIG -= debug_and_release_target
+ 
+ DEFINES *= QT_NO_NARROWING_CONVERSIONS_IN_CONNECT
+ 
+-qtConfig(c++11): CONFIG += c++11 strict_c++
+-qtConfig(c++14): CONFIG += c++14
+-qtConfig(c++1z): CONFIG += c++1z
+-qtConfig(c++2a): CONFIG += c++2a
+-qtConfig(c++2b): CONFIG += c++2b
+-qtConfig(c99): CONFIG += c99
+-qtConfig(c11): CONFIG += c11
+ qtConfig(separate_debug_info): CONFIG += separate_debug_info
+ contains(TEMPLATE, .*lib) {
+     # module and plugins
+diff --git a/mkspecs/features/qt_module_headers.prf b/mkspecs/features/qt_module_headers.prf
+index 9541a56..a8d5e5d 100644
+--- a/mkspecs/features/qt_module_headers.prf
++++ b/mkspecs/features/qt_module_headers.prf
+@@ -12,6 +12,10 @@
+ load(qt_build_paths)
+ 
+ !build_pass:git_build {
++    # Pinniped OS: Qt 6's libexec/syncqt is a different tool. Use the perl
++    # syncqt.pl shipped next to these features unless the caller set one.
++    isEmpty(QT_TOOL.syncqt.binary): \
++        QT_TOOL.syncqt.binary = perl $$shell_quote($$clean_path($$PWD/../../libexec/syncqt.pl))
+     qtPrepareLibExecTool(QMAKE_SYNCQT, syncqt, , system)
+     minimal_syncqt {
+         QMAKE_SYNCQT += -minimal $$QMAKE_SYNCQT_OPTIONS
