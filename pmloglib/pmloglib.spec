@@ -62,7 +62,10 @@ export webos_pkgconfigdir=%{_libdir}/pkgconfig
 %cmake_install
 
 %check
-%ctest
+# One test at a time. Without a private mount namespace (as in CI's
+# containers) the tests share /dev/shm, so test_sharing counts the contexts
+# test_stress makes when they run in parallel.
+%ctest -j1
 
 %files
 %license LICENSE
