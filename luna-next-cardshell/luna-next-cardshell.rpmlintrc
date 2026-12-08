@@ -1,0 +1,9 @@
+# Connectors/qmldir is empty upstream. QML treats the directory as an
+# implicit module either way; the file is shipped as upstream has it.
+addFilter(r"luna-next-cardshell\.\w+: E: zero-length /usr/lib64/qt6/qml/WebOSCompositor/qml/Connectors/qmldir")
+# Two GPL headers still carry the FSF's old postal address. The terms are the
+# same; the files ship as upstream wrote them.
+addFilter(r"luna-next-cardshell\.\w+: E: incorrect-fsf-address /usr/lib64/qt6/qml/WebOSCompositor/qml/(Connectors/EinkRefresh|Notifications/EinkRefreshMenu)\.qml")
+# libconnman-qt6-declarative is the package with the Connman QML import,
+# which rpm can't see. It is not a library, so it has no soname to depend on.
+addFilter(r"luna-next-cardshell\.\w+: E: explicit-lib-dependency libconnman-qt6-declarative")

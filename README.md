@@ -144,6 +144,26 @@ sets: `WiFiMACRandomization = true` and the online-check URLs in
 only admits root and, under dbus-broker, `gdm`), and where `/etc/resolv.conf`
 points.
 
+## LuneOS card shell
+
+The card shell for Caspian and the libraries it needs, from
+[webOS-ports](https://github.com/webOS-ports), each pinned to the commit
+LuneOS's meta-webos-ports (branch wrynose) builds.
+
+| Package | Installs |
+| --- | --- |
+| [`luna-sysmgr-common`](luna-sysmgr-common/) | `libLunaSysMgrCommon`: webOS settings, preferences and device info |
+| [`libwebos-application`](libwebos-application/) | `libwebos-application`: app lifecycle over luna-service2 |
+| [`luneos-components`](luneos-components/) | The `LunaNext.*`, `LuneOS.*` and `QtQuick.Controls.LuneOS` QML modules |
+| [`luna-next-cardshell`](luna-next-cardshell/) | The shell's QML, as the `WebOSCompositor` import of Luna Surface Manager |
+
+The shell needs no unit of its own. `surface-manager.service` from
+`luna-surfacemanager-conf` starts the compositor, which loads the shell's
+import. An image enables `ls-hubd.service` and `surface-manager.service`.
+The compositor's QML still needs `qml-webos-framework`, `qml-webos-bridge`
+and `qml-webos-components`, which are not packaged yet, so the shell does not
+start until they are.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
