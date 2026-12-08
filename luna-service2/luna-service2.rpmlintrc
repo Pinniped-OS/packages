@@ -1,0 +1,5 @@
+# ls-hubd, ls-monitor, luna-send and ls-control are root-only (0700), as
+# upstream installs them for devices (WEBOS_TARGET_MACHINE_IMPL=hardware) and
+# as LuneOS ships them. Only root may run the hub and the privileged clients;
+# luna-send-pub is the tool for everyone else.
+addFilter(r"luna-service2\.\w+: E: (non-standard-executable-perm|non-readable) /usr/bin/(ls-control|ls-hubd|ls-monitor|luna-send) 700")

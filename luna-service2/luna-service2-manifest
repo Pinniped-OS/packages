@@ -1,0 +1,65 @@
+#!/bin/sh
+# Write the luna-service2 manifest for a package's system bus files.
+#   luna-service2-manifest <buildroot> <id>
+#
+# ls-hubd only reads the role, service, permission and groups files that a
+# manifest in manifests.d lists. meta-webos-ports writes these manifests with
+# its webos_configure_manifest class (type PACKAGE); this script does the same
+# for an RPM buildroot: it lists every file the package installed in the
+# system bus directories and writes <sysbus>/manifests.d/<id>.manifest.json.
+#
+# Unlike the Yocto class, it does not scan /usr/share/dbus-1: on Fedora those
+# directories hold real D-Bus service files. It also leaves out intents, which
+# luna-service2's manifest schema does not allow.
+#
+# @SYSBUS_DATADIR@ and @SYSBUS_LEGACYDIR@ are filled in by luna-service2.spec,
+# from the same paths it compiles into ls-hubd.
+set -eu
+
+if [ $# -ne 2 ]; then
+    echo "usage: $0 <buildroot> <id>" >&2
+    exit 2
+fi
+
+root="$1"
+id="$2"
+sysbus="@SYSBUS_DATADIR@"
+legacy="@SYSBUS_LEGACYDIR@"
+
+# list <key> <dir> <suffix>: print '"<key>": [ ... ]' for the files in <dir>
+# that end in <suffix>, sorted, as absolute paths on the installed system.
+list() {
+    files=$(find "${root}$2" -maxdepth 1 -type f -name "*$3" 2>/dev/null \
+        | sed "s|^${root}||" | LC_ALL=C sort)
+    [ -n "${files}" ] || return 0
+    printf '    "%s": [\n' "$1"
+    printf '%s\n' "${files}" | sed 's|^\(.*\)$|        "\1",|;$s|,$||'
+    printf '    ]'
+}
+
+body=""
+for entry in \
+    "roleFiles ${sysbus}/roles.d .json" \
+    "roleFilesPub ${legacy}/roles/pub .json" \
+    "roleFilesPrv ${legacy}/roles/prv .json" \
+    "serviceFiles ${sysbus}/services.d .service" \
+    "apiPermissionFiles ${sysbus}/api-permissions.d .json" \
+    "clientPermissionFiles ${sysbus}/client-permissions.d .json" \
+    "groupsFiles ${sysbus}/groups.d .json"
+do
+    # shellcheck disable=SC2086 # split the entry into its three fields
+    set -- ${entry}
+    part=$(list "$1" "$2" "$3")
+    [ -n "${part}" ] || continue
+    body="${body},
+${part}"
+done
+
+if [ -z "${body}" ]; then
+    echo "$0: no system bus files under ${root}${sysbus}" >&2
+    exit 1
+fi
+
+mkdir -p "${root}${sysbus}/manifests.d"
+printf '{\n    "id": "%s",\n    "version": "1.0.0"%s\n}\n' "${id}" "${body}" \
+    > "${root}${sysbus}/manifests.d/${id}.manifest.json"

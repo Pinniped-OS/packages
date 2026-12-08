@@ -1,0 +1,9 @@
+# RPM macros for packages that install luna-service2 (webOS system bus) files.
+#
+# %luna_service2_manifest [-n <id>]
+#   Run at the end of %install. Writes
+#   %{_datadir}/luna-service2/manifests.d/<id>.manifest.json listing the
+#   role, service, permission and groups files in the buildroot, which is
+#   how ls-hubd finds them. <id> defaults to %{name}. List the manifest in
+#   %files.
+%luna_service2_manifest(n:) %{_rpmconfigdir}/luna-service2-manifest %{buildroot} %{-n*}%{!-n:%{name}}

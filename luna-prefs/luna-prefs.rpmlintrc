@@ -1,0 +1,6 @@
+# Upstream's CMakeLists.txt installs luna-prefs-service (0750) and lunaprop
+# (0751) without world read, as LuneOS ships them: other users may run
+# lunaprop but not read it, and only root and its group may run the service,
+# which ls-hubd starts as root.
+addFilter(r"luna-prefs\.\w+: E: (non-standard-executable-perm|non-readable) /usr/bin/luna-prefs-service 750")
+addFilter(r"luna-prefs\.\w+: E: (non-standard-executable-perm|non-readable) /usr/bin/lunaprop 751")
