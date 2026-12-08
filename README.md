@@ -121,6 +121,29 @@ that would replace alsa-ucm's, are left out; the spec says why.
 | `chromebook-audio-intel-avs-options` | AVS card names and firmware check, and the MAX98357A amplifier turned off, in `/usr/lib/modprobe.d` | Every machine on AVS |
 | `chromebook-audio-wireplumber` | WirePlumber headroom and Pro Audio rules | Every machine |
 
+## ConnMan
+
+[`connman`](connman/) is ConnMan 2.0 for Caspian, whose card shell talks to it
+through libconnman-qt. Fedora retired its `connman` package in 2021, so this
+spec is a stopgap, started from Fedora's last spec; moving it back into Fedora
+needs a Fedora packager. It carries six patches from LuneOS's
+[meta-webos-ports](https://github.com/webOS-ports/meta-webos-ports) and one
+from Fedora's old spec, each with a header naming where it came from and its
+licence.
+
+| Package | Installs |
+| --- | --- |
+| `connman` | `connmand`, `connmanctl` and the units for the daemon and `connman-wait-online`, with the D-Bus policy |
+| `connman-vpn` | `connman-vpnd` and its WireGuard plugin |
+
+No preset enables any unit, and the package doesn't conflict with
+NetworkManager. An image that uses ConnMan enables `connman.service` and masks
+`NetworkManager.service` itself. The spec header lists what else such an image
+sets: `WiFiMACRandomization = true` and the online-check URLs in
+`/etc/connman/main.conf`, a D-Bus policy for the shell's user (the shipped one
+only admits root and, under dbus-broker, `gdm`), and where `/etc/resolv.conf`
+points.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
