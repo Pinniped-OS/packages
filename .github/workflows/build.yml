@@ -5,6 +5,10 @@ name: Build RPMs
 # them and keeps them as a short-lived workflow artifact. It publishes
 # nothing: where RPMs get published is still open in #1.
 #
+# Packages that depend on each other build together, in order, in one
+# container per architecture, and a changed package also rebuilds the
+# in-repo packages that depend on it. See docs/ci.md and build-plan.py.
+#
 # Kernels (linux-*) are NOT built by default. A full kernel build takes
 # hours, close to the 6-hour limit of a GitHub-hosted job. To build one:
 #   - on a pull request, add the "build-kernels" label (every later push
@@ -76,7 +80,7 @@ jobs:
           done
           fixture=.github/tests/pinniped-hello
           build_files=(.github/workflows/build.yml .github/rpmlint.toml .github/scripts/build-rpm.sh
-            .github/scripts/build-plan.sh)
+            .github/scripts/build-plan.sh .github/scripts/build-plan.py .github/scripts/build-group.sh)
           kernel_files=(.github/kernel .github/kconfig .github/scripts/kconfig-check.py
             .github/scripts/configure-soc-kernel.sh)
           packages=()
@@ -109,6 +113,8 @@ jobs:
           echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
           echo "Packages to build: ${packages[*]:-none}"
 
+  # Adds the in-repo packages the changed ones depend on or are needed by,
+  # groups packages that depend on each other, and picks architectures.
   plan:
     name: Choose architectures
     needs: changed
@@ -148,12 +154,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # One package, or a group in dependency order.
       - env:
-          PACKAGE: ${{ matrix.package }}
-        run: bash .github/scripts/build-rpm.sh "${PACKAGE}" rpms
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          read -ra pkgs <<< "${PACKAGES}"
+          bash .github/scripts/build-group.sh rpms "${pkgs[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: rpms-${{ matrix.name }}-${{ matrix.arch }}
+          name: rpms-${{ matrix.artifact }}-${{ matrix.arch }}
           path: rpms/
           if-no-files-found: error
           retention-days: 7

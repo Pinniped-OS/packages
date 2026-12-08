@@ -8,6 +8,10 @@
 # (for spectool) and dnf's builddep command.
 # rpmlint is installed only after the build and the install test, so its
 # Python dependencies can't hide a missing BuildRequires or Requires.
+#
+# If PINNIPED_LOCAL_REPO names a local repository (build-group.sh makes
+# one), dnf builddep and the install test can also use the RPMs in it: the
+# in-repo packages this one depends on, built earlier in the same job.
 set -euo pipefail
 shopt -s nullglob
 
@@ -45,6 +49,15 @@ if [[ "${name}" == linux-* ]]; then
 fi
 defines=(--define "_topdir ${top}" --define "_sourcedir ${src}")
 
+# Unsigned RPMs built in this job. metadata_expire=0 makes dnf reread the
+# repository each time, since build-group.sh adds to it between packages.
+local_repo=()
+if [[ -n "${PINNIPED_LOCAL_REPO:-}" ]]; then
+    local_repo=(--repofrompath="pinniped-local,file://${PINNIPED_LOCAL_REPO}"
+        --setopt=pinniped-local.gpgcheck=0
+        --setopt=pinniped-local.metadata_expire=0)
+fi
+
 echo "::group::Fetch sources and build the source RPM"
 spectool --get-files --directory "${src}" "${spec}"
 rpmbuild -bs "${defines[@]}" "${spec}"
@@ -56,7 +69,7 @@ fi
 echo "::endgroup::"
 
 echo "::group::Install BuildRequires"
-dnf -y builddep --setopt=install_weak_deps=False "${srpms[0]}"
+dnf -y "${local_repo[@]}" builddep --setopt=install_weak_deps=False "${srpms[0]}"
 echo "::endgroup::"
 
 echo "::group::Build the binary RPMs"
@@ -82,7 +95,7 @@ for rpm in "${rpms[@]}"; do
     esac
     install+=("${rpm}")
 done
-dnf -y install --setopt=install_weak_deps=False "${install[@]}"
+dnf -y "${local_repo[@]}" install --setopt=install_weak_deps=False "${install[@]}"
 echo "::endgroup::"
 
 echo "::group::rpmlint"
