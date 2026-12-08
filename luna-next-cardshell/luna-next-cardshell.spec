@@ -34,12 +34,9 @@
 #   - The LuneOS system sounds (/usr/palm/sounds) and wallpapers. The shell
 #     plays and shows them when they exist and starts without them.
 #
-# Run-time needs that are in neither Fedora nor this repository, so not in
-# Requires: the WebOSServices QML module (qml-webos-bridge), which
-# Notifications/NotificationAlertsArea.qml imports, and the modules that
-# luna-surfacemanager-base's own QML imports (qml-webos-framework,
-# qml-webos-bridge, qml-webos-components). Without them the compositor's
-# main QML fails to load, so the shell does not start yet.
+# QML imports, which rpm does not see: WebOSServices (qml-webos-bridge),
+# which Notifications/NotificationAlertsArea.qml imports. The modules
+# luna-surfacemanager-base's own QML imports come through -base.
 #
 # The recipe's run-time list also names libqofono (QOfono), but no QML here
 # imports it; the shell reaches oFono over D-Bus (Nemo.DBus).
@@ -79,6 +76,8 @@ BuildRequires:  qt6-rpm-macros
 Requires:       luna-surfacemanager-base%{?_isa}
 # LunaNext.*, LuneOS.* and QtQuick.Controls.LuneOS:
 Requires:       luneos-components%{?_isa}
+# WebOSServices:
+Requires:       qml-webos-bridge%{?_isa}
 # Connman:
 Requires:       libconnman-qt6-declarative%{?_isa}
 # Nemo.DBus:

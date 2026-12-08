@@ -23,11 +23,6 @@
 # luna-surfacemanager, the Requires below pin the Qt packages to the
 # versions at build time; a Qt update needs a rebuild.
 #
-# Not packaged here, and missing from Fedora and this repository: the
-# Eos.Window QML module (qml-webos-framework), which the LuneOS.Forms
-# AppWindow and the QtQuick.Controls.LuneOS ApplicationWindow import. The
-# card shell does not use either type.
-#
 # Licence, from the file headers (COPYING is the GPL-3.0 text):
 #   - GPL-3.0-only and GPL-3.0-or-later: most of the QML and C++.
 #   - LGPL-2.1-only: the notification classes taken from Nemo's lipstick
@@ -89,8 +84,11 @@ Requires:       qt6-qtmultimedia%{?_isa} = %{qtmultimedia_version}
 %endif
 # QML imports, which rpm does not see: QtSensors (LuneOS.System's
 # orientation sensor). QtQuick.Effects and Qt.labs.folderlistmodel are in
-# qt6-qtdeclarative, QtMultimedia in qt6-qtmultimedia.
+# qt6-qtdeclarative, QtMultimedia in qt6-qtmultimedia. Eos.Window
+# (qml-webos-framework), which the LuneOS.Forms AppWindow and the
+# QtQuick.Controls.LuneOS ApplicationWindow import.
 Requires:       qt6-qtsensors%{?_isa}
+Requires:       qml-webos-framework%{?_isa}
 
 %description
 The QML modules that the LuneOS card shell and the LuneOS apps build on:

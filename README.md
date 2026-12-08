@@ -160,9 +160,9 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
 import. An image enables `ls-hubd.service` and `surface-manager.service`.
-The compositor's QML still needs `qml-webos-framework`, `qml-webos-bridge`
-and `qml-webos-components`, which are not packaged yet, so the shell does not
-start until they are.
+The shell and the compositor's QML need the `qml-webos-*` modules (#79).
+Headless, the compositor then starts and waits for webOS system services
+that aren't packaged yet, starting with the boot manager.
 
 ## Checks
 
