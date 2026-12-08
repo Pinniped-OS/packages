@@ -76,9 +76,11 @@ BuildRequires:  systemd-rpm-macros
 
 # ls-hubd starts on-demand services through setcpushares-ls2.
 Requires:       cpushareholder-stub
-# The roles and permissions of the webOS OSE components. It Requires this
-# package back, for the directories; RPM allows the loop.
-Requires:       luna-service2-security-conf
+# The permissions and containers of the webOS OSE components (ares-cli, the
+# web app manager, the QML runner). The hub runs without them, and a hard
+# Requires would make a loop CI's build plan can't order: security-conf
+# BuildRequires luna-service2-rpm-macros. Images that want it install it.
+Recommends:     luna-service2-security-conf
 %{?systemd_requires}
 
 %description

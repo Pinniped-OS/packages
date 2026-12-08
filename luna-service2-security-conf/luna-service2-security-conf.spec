@@ -46,9 +46,9 @@ BuildRequires:  cmake-modules-webos
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  luna-service2-rpm-macros
-# For the system bus directories. luna-service2 Requires this package back;
-# RPM allows the loop.
-Requires:       luna-service2
+# No Requires on luna-service2, which Requires this package: CI's build
+# plan can't order a loop. This package co-owns the system bus directories
+# it installs into instead.
 
 %description
 The containers, groups, API permissions and developer mode certificate
@@ -71,6 +71,12 @@ echo "%{sha256}  %{SOURCE0}" | sha256sum -c
 
 %files
 %doc README.md
+%dir %{sysbusdir}
+%dir %{sysbusdir}/api-permissions.d
+%dir %{sysbusdir}/client-permissions.d
+%dir %{sysbusdir}/containers.d
+%dir %{sysbusdir}/groups.d
+%dir %{sysbusdir}/manifests.d
 %{sysbusdir}/api-permissions.d/ares-cli.api.json
 %{sysbusdir}/client-permissions.d/ares-cli.perm.json
 %{sysbusdir}/containers.d/com.palm.nodejs.container.json
