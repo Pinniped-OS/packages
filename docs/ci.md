@@ -27,6 +27,65 @@ build on x86_64 and aarch64, less what the spec's `ExclusiveArch` or
 A change to the workflow or its scripts builds every package except kernels,
 plus the `.github/tests/pinniped-hello` fixture.
 
+## Packages that depend on each other
+
+Some packages need another package from this repository to build or
+install. For example, every webOS library needs `cmake-modules-webos`. No
+Fedora repository has those, so the plan job
+(`.github/scripts/build-plan.py`) works out the in-repo dependencies from
+the specs:
+
+- What a package needs: its `BuildRequires`, plus the `Requires` of all its
+  subpackages, since the install step pulls those in too.
+- What a package provides: its subpackage names and explicit `Provides`
+  (from `rpmspec -q --provides`). rpm makes `pkgconfig(...)`, `cmake(...)`
+  and file provides only when it builds, so the plan reads those from the
+  literal paths in the spec's `%files` sections: a `.../pkgconfig/X.pc`
+  gives `pkgconfig(X)`, a `.../cmake/X/` path gives `cmake(X)`, and a file
+  `BuildRequires` matches a listed file or a file inside a listed folder.
+  A `%files -f` list, or a file only matched by a glob it can't see, gives
+  no provides. If a dependency is missed, the build fails at
+  `dnf builddep` with "No match for argument".
+
+From the changed packages, the plan adds:
+
+1. every in-repo package that depends on one of them, recursively, so a
+   breaking change to a library fails in its own pull request; then
+2. every in-repo package those need, recursively.
+
+Packages linked by these dependencies form a group. A group builds in one
+job per architecture, in dependency order:
+
+1. `build-group.sh` installs the build tools and `createrepo_c`, and makes
+   an empty local repository.
+2. Each package builds with `build-rpm.sh` as above. `dnf builddep` and the
+   install step also see the local repository, through
+   `--repofrompath=pinniped-local,...`.
+3. Its binary RPMs go into the local repository, and `createrepo_c`
+   updates it.
+4. Everything installed since step 1 is removed, so the next package also
+   starts with only the build tools.
+
+If a package fails, the rest of the group still builds. Those that need it
+fail at `dnf builddep`. The job fails at the end and names what failed.
+
+A dependency cycle between in-repo packages fails the plan job and names
+the packages.
+
+A group whose RPMs are all `noarch` builds once. Any other group builds on
+every architecture one of its arch-specific packages builds on. Each of
+those jobs also builds the group's `noarch` packages, since every job
+starts from a fresh container. A group's job is named after its first
+package, for example `cmake-modules-webos and 4 more (x86_64)`, and its
+time limit is 60 minutes per package, up to 6 hours.
+
+A package with no in-repo dependencies, either way, is a group of one. It
+builds exactly as before: its own job, no local repository, no
+`createrepo_c`.
+
+The fixture specs in `.github/tests/deps` (a chain, a diamond and a cycle)
+test the plan. `Check specs` runs those tests in Fedora, without network.
+
 ## What it doesn't do
 
 - **Kernels are not built by default.** A `linux-*` package takes hours to
@@ -35,6 +94,8 @@ plus the `.github/tests/pinniped-hello` fixture.
 - **Nothing is published.** Where RPMs get published (COPR, or a repository
   of our own) is still open in #1. The artifact is for testing only.
 - The `--with system_logos` build of `pinniped-logos` is not built.
+- **No in-repo package comes from an earlier run.** A group rebuilds every
+  in-repo package it needs, each time.
 
 ## Building a kernel
 
@@ -70,3 +131,8 @@ only the base image, the build tools and the spec's `BuildRequires`. The one
 difference is that the build tools (`rpm-build`, `rpmdevtools` and dnf's
 `builddep`) sit in the same root as the build. `rpmlint` is installed only
 after the build, so it can't hide a missing `BuildRequires`.
+
+A group shares one container, so `build-group.sh` removes what each
+package installed before the next one starts. Two things remain: the
+group adds `createrepo_c` to the build tools, and a Fedora package that
+an earlier `dnf builddep` upgraded stays upgraded.

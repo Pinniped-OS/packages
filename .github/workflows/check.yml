@@ -63,6 +63,11 @@ jobs:
       - name: Check the fixture package
         working-directory: .github/tests
         run: bash ../scripts/check-spec.sh pinniped-hello
+      # Reads fixture specs with rpmspec, so it runs in Fedora. No network.
+      - name: Test the build order of in-repo dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False python3 rpm-build >/dev/null
+          python3 -B -m unittest discover -s .github/tests/deps -p 'test_*.py' -v
 
   kconfig-self-test:
     name: Test kernel config checks
