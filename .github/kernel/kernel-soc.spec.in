@@ -20,7 +20,9 @@ Source8:        %{soc}.toml
 
 ExclusiveArch:  aarch64
 BuildRequires:  bc, bison, flex, gcc, gcc-aarch64-linux-gnu, make
-BuildRequires:  elfutils-libelf-devel, kmod, openssl-devel, perl, python3 >= 3.11, xz
+BuildRequires:  elfutils-libelf-devel, kmod, openssl, openssl-devel, perl, python3 >= 3.11, xz
+# The build compresses the ZBOOT image with zstd and packs kheaders with cpio.
+BuildRequires:  cpio, tar, zstd
 
 %description
 Linux kernel for %{soc} devices based on the Fedora ARK configuration.
