@@ -62,8 +62,15 @@ for pkg in "$@"; do
 
     echo "::group::Remove what ${name} installed"
     mapfile -t added < <(installed | comm -13 "${work}/baseline" -)
-    if (( ${#added[@]} > 0 )); then
-        dnf -y remove --setopt=clean_requirements_on_remove=False "${added[@]}"
+    # systemd and other protected packages can come in as a dependency (the
+    # fedora container doesn't have them); this container is thrown away,
+    # so let dnf remove them. If the removal still fails, carry on: the next
+    # package builds with a few extra packages installed, which is less
+    # clean but not wrong.
+    if (( ${#added[@]} > 0 )) &&
+        ! dnf -y remove --setopt=clean_requirements_on_remove=False \
+            --setopt=protected_packages= "${added[@]}"; then
+        echo "::warning::Could not remove what ${name} installed; the next packages build with it installed."
     fi
     echo "::endgroup::"
 done
