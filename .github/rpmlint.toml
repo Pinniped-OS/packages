@@ -4,4 +4,13 @@
 # English dictionary and reports every technical word (favicon, hicolor,
 # pixmaps, fastfetch) as an error. Reviewers catch real typos; the check is
 # only noise here.
-Filters = ["spelling-error"]
+#
+# libqofono and nemo-qml-plugin-dbus ship upstream's LGPL text, which still
+# has the Free Software Foundation's old postal address. The licence terms are the same;
+# the files must ship as upstream wrote them. The filters match only those
+# files, so the check still catches the old address anywhere else.
+Filters = [
+    "spelling-error",
+    "incorrect-fsf-address /usr/share/licenses/libqofono-qt6/COPYING",
+    "incorrect-fsf-address /usr/share/licenses/nemo-qml-plugin-dbus-qt6/license.lgpl",
+]
