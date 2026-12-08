@@ -33,8 +33,8 @@
 # qml-webos-framework (Eos.Window, Eos.Controls, Eos.Items).
 #
 # Not packaged here, needed at run time by -base and in neither Fedora nor
-# this repository yet: luna-service2's luna-send and PmLogCtl, which
-# surface-manager.sh calls but survives without.
+# this repository yet: PmLogCtl, which surface-manager.sh calls but survives
+# without.
 
 %global commit 57fc6e407b0c61a47f0ffdfef7698af1d15d0117
 %global sha256 8d5d140e53db6ee07dbe558238b01aa1b89205515ea78fd78d25398a1bb4785d
@@ -62,6 +62,7 @@ Patch:          0001-weboscompositor-find-the-webOS-protocol-XML-under-the-prefi
 Patch:          0002-webossurfaceitem-build-against-Qt-6.11-as-well-as-6.12.patch
 
 BuildRequires:  gcc-c++
+BuildRequires:  luna-service2-rpm-macros
 BuildRequires:  make
 BuildRequires:  qt-features-webos-devel
 BuildRequires:  qt-features-webos-qmake-modules
@@ -166,6 +167,9 @@ sed -i '/^QMAKE_PRL_BUILD_DIR/d' %{buildroot}%{_libdir}/*.prl
 rm -r %{buildroot}%{_qt6_qmldir}/WebOSCompositorBase/imports/WebOSCompositor
 install -d %{buildroot}%{_datadir}/webos-keymap
 %{_qt6_bindir}/generate_qmap %{buildroot}%{_datadir}/webos-keymap/webos-keymap.qmap
+# ls-hubd only reads bus files that a manifest lists. Without it, the hub
+# refuses com.webos.surfacemanager.
+%luna_service2_manifest
 
 # Nothing may land outside /usr and /etc.
 test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
@@ -191,6 +195,7 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 %{_datadir}/luna-service2/groups.d/com.webos.surfacemanager.groups.json
 %{_datadir}/luna-service2/roles.d/com.webos.surfacemanager.role.json
 %{_datadir}/luna-service2/services.d/com.webos.surfacemanager.service
+%{_datadir}/luna-service2/manifests.d/%{name}.manifest.json
 %{_qt6_qmldir}/WebOSCompositor/
 %{_qt6_qmldir}/WebOSCompositorBase/
 
@@ -211,6 +216,7 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 * Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-2
 - Require the webOS QML modules that -base imports, now that this repository
   packages them
+- Write the luna-service2 manifest for -base's bus files
 
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-1
 - Package luna-surfacemanager from the webOS-ports fork, built against
