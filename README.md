@@ -124,7 +124,7 @@ that would replace alsa-ucm's, are left out; the spec says why.
 ## ConnMan
 
 [`connman`](connman/) is ConnMan 2.0 for Caspian, whose card shell talks to it
-through libconnman-qt. Fedora retired its `connman` package in 2021, so this
+through libconnman-qt. Fedora retired its `connman` package, so this
 spec is a stopgap, started from Fedora's last spec; moving it back into Fedora
 needs a Fedora packager. It carries six patches from LuneOS's
 [meta-webos-ports](https://github.com/webOS-ports/meta-webos-ports) and one
