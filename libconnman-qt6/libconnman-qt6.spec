@@ -23,9 +23,9 @@
 # not in Fedora. Without it every caller on the bus is allowed.
 #
 # ConnMan is not in Fedora either (src.fedoraproject.org/rpms/connman is
-# retired and orphaned), so nothing here requires it. The library builds and
-# installs without the daemon; the Caspian image has to get ConnMan from
-# somewhere else.
+# retired and orphaned), so this repository packages it (connman/), with the
+# LuneOS patch 0001 needs. The library builds without the daemon; the QML
+# plugin requires it.
 #
 # Left out of the install:
 #   - libconnman-qt6.prl: qmake records the build directory in it.
@@ -37,7 +37,7 @@
 
 Name:           libconnman-qt6
 Version:        1.4.27
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Qt 6 bindings for ConnMan
 License:        Apache-2.0 AND BSD-3-Clause
 URL:            https://github.com/sailfishos/libconnman-qt
@@ -62,11 +62,12 @@ captive-portal requests.
 %package declarative
 Summary:        QML plugin (Connman) for the Qt 6 ConnMan bindings
 Requires:       %{name}%{?_isa} = %{version}-%{release}
-Recommends:     connman
+# connman is packaged here (connman/), since Fedora retired it.
+Requires:       connman
 
 %description declarative
 The Connman QML module, which gives Qt Quick access to ConnMan through
-libconnman-qt6. ConnMan is a separate daemon and is only recommended.
+libconnman-qt6. It requires the ConnMan daemon.
 
 %package devel
 Summary:        Development files for the Qt 6 ConnMan bindings
@@ -99,5 +100,8 @@ rm -f %{buildroot}%{_libdir}/libconnman-qt6.prl
 %{_libdir}/pkgconfig/connman-qt6.pc
 
 %changelog
+* Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.4.27-2
+- Require connman from the QML plugin, now that this repository packages it
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.4.27-1
 - Package libconnman-qt 1.4.27 for Qt 6, with the two LuneOS patches
