@@ -1,0 +1,64 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] weboscompositor: find the webOS protocol XML under the prefix
+
+The .pri files look for webos-wayland-extensions' XML in
+$$[QT_INSTALL_DATA]/wayland-webos. That is /usr/share in Yocto, where Qt's
+data directory is the prefix's, but /usr/share/qt6 in Fedora, while
+webos-wayland-extensions installs into /usr/share/wayland-webos either way.
+qtwayland-webos already uses $$[QT_INSTALL_PREFIX]/share/wayland-webos; use
+the same here.
+
+Upstream-Status: Pending [harmless on LuneOS, where both paths are the same]
+---
+diff --git a/modules/weboscompositor/foreign/webosforeign.pri b/modules/weboscompositor/foreign/webosforeign.pri
+index e5d79ba..bc6e1ba 100644
+--- a/modules/weboscompositor/foreign/webosforeign.pri
++++ b/modules/weboscompositor/foreign/webosforeign.pri
+@@ -17,7 +17,7 @@
+ DEFINES += WEBOS_INSTALL_QML=\\\"$$WEBOS_INSTALL_QML\\\"
+ 
+ CONFIG += wayland-scanner waylandcompositor-private
+-WAYLANDSERVERSOURCES += $$[QT_INSTALL_DATA]/wayland-webos/webos-foreign.xml
++WAYLANDSERVERSOURCES += $$[QT_INSTALL_PREFIX]/share/wayland-webos/webos-foreign.xml
+ 
+ SOURCES += \
+     $$PWD/webosforeign.cpp \
+diff --git a/modules/weboscompositor/surfacegroup/surfacegroup.pri b/modules/weboscompositor/surfacegroup/surfacegroup.pri
+index 7aa1937..57c8434 100644
+--- a/modules/weboscompositor/surfacegroup/surfacegroup.pri
++++ b/modules/weboscompositor/surfacegroup/surfacegroup.pri
+@@ -15,7 +15,7 @@
+ # SPDX-License-Identifier: Apache-2.0
+ 
+ CONFIG += wayland-scanner waylandcompositor-private
+-WAYLANDSERVERSOURCES += $$[QT_INSTALL_DATA]/wayland-webos/webos-surface-group.xml
++WAYLANDSERVERSOURCES += $$[QT_INSTALL_PREFIX]/share/wayland-webos/webos-surface-group.xml
+ 
+ SOURCES += \
+     $$PWD/webossurfacegroupcompositor.cpp \
+diff --git a/modules/weboscompositor/webosseat/webosseat.pri b/modules/weboscompositor/webosseat/webosseat.pri
+index 2145296..ce7e110 100644
+--- a/modules/weboscompositor/webosseat/webosseat.pri
++++ b/modules/weboscompositor/webosseat/webosseat.pri
+@@ -15,7 +15,7 @@
+ # SPDX-License-Identifier: Apache-2.0
+ 
+ CONFIG += wayland-scanner waylandcompositor-private
+-WAYLANDSERVERSOURCES += $$[QT_INSTALL_DATA]/wayland-webos/webos-input-manager.xml
++WAYLANDSERVERSOURCES += $$[QT_INSTALL_PREFIX]/share/wayland-webos/webos-input-manager.xml
+ 
+ SOURCES += \
+     $$PWD/webosseat.cpp
+diff --git a/modules/weboscompositor/webostablet/webostablet.pri b/modules/weboscompositor/webostablet/webostablet.pri
+index b796023..ca82dac 100644
+--- a/modules/weboscompositor/webostablet/webostablet.pri
++++ b/modules/weboscompositor/webostablet/webostablet.pri
+@@ -15,7 +15,7 @@
+ # SPDX-License-Identifier: Apache-2.0
+ 
+ CONFIG += wayland-scanner compositor-private
+-WAYLANDSERVERSOURCES += $$[QT_INSTALL_DATA]/wayland-webos/webos-tablet.xml
++WAYLANDSERVERSOURCES += $$[QT_INSTALL_PREFIX]/share/wayland-webos/webos-tablet.xml
+ 
+ SOURCES += \
+     $$PWD/webostablet.cpp
