@@ -1,0 +1,37 @@
+Use the system-wide crypto policy for the TLS sessions of the WISPr and
+online checks.
+
+gweb/giognutls.c set the TLS priority string itself, and in ConnMan 2.0 it
+still reads "NORMAL:-VERS-TLS-ALL:+VERS-TLS1.0:+VERS-SSL3.0:%COMPAT": TLS 1.0
+and SSL 3.0 only. Fedora's crypto policies forbid both, so an https portal or
+online check could never complete. gnutls_set_default_priority() takes the
+system policy instead.
+
+Origin: Fedora dist-git, src.fedoraproject.org/rpms/connman, connman-1.33-crypto.patch
+  (commit b3d6d24, "Resolves: #1179280 - use system-wide crypto-policies",
+  Pavel Simerda, 2016-08-10), in the tree until the package was retired in
+  2021. The diff is unchanged; it applies to ConnMan 2.0 as it stands.
+Licence: GPL-2.0-only, the licence of gweb/giognutls.c, which it changes.
+  The patch has no licence notice of its own.
+Carried for: Pinniped-OS/packages#69. Upstream-Status: not sent, as far as is
+  known. Could go to the ConnMan list.
+---
+--- connman-1.33/gweb/giognutls.c.orig	2016-08-10 14:07:49.089917428 +0200
++++ connman-1.33/gweb/giognutls.c	2016-08-10 14:09:33.899916250 +0200
+@@ -451,14 +451,10 @@
+ 						g_io_gnutls_pull_func);
+ #if GNUTLS_VERSION_NUMBER < 0x020c00
+ 	gnutls_transport_set_lowat(gnutls_channel->session, 0);
+-
+-	gnutls_priority_set_direct(gnutls_channel->session,
+-						"NORMAL:%COMPAT", NULL);
+-#else
+-	gnutls_priority_set_direct(gnutls_channel->session,
+-		"NORMAL:-VERS-TLS-ALL:+VERS-TLS1.0:+VERS-SSL3.0:%COMPAT", NULL);
+ #endif
+ 
++	gnutls_set_default_priority(gnutls_channel->session);
++
+ 	gnutls_certificate_allocate_credentials(&gnutls_channel->cred);
+ 	gnutls_credentials_set(gnutls_channel->session,
+ 				GNUTLS_CRD_CERTIFICATE, gnutls_channel->cred);

@@ -26,7 +26,10 @@ for pkg in "$@"; do
         continue
     fi
 
-    rpmlint "${spec}" || status=1
+    # rpmlint picks up <name>.rpmlintrc next to the spec. Its filters are
+    # for the built RPMs (build-rpm.sh), so they match nothing here and
+    # would each be reported as an unused-rpmlintrc-filter error.
+    rpmlint --ignore-unused-rpmlintrc "${spec}" || status=1
 
     src="${top}/${pkg}/SOURCES"
     mkdir -p "${src}"

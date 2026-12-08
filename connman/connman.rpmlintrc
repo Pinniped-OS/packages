@@ -1,0 +1,25 @@
+# rpmlint filters for connman. Each one is narrow and says why.
+
+# The tmpfiles.d snippet (upstream's connman_resolvconf.conf) makes the runtime
+# directory and points /etc/resolv.conf at connmand's file. Neither path is a
+# packaged file.
+addFilter(r"connman\.\S+: W: tmpfile-not-in-filelist /run/connman$")
+addFilter(r"connman\.\S+: W: tmpfile-not-in-filelist /etc/resolv\.conf$")
+
+# connman(8) and connman-vpn(8) are the manual pages of connmand and
+# connman-vpnd; upstream names them without the "d". connmand-wait-online is
+# a helper that the unit runs, and upstream has no page for it.
+addFilter(r"connman\.\S+: W: no-manual-page-for-binary connmand$")
+addFilter(r"connman\.\S+: W: no-manual-page-for-binary connmand-wait-online$")
+addFilter(r"connman-vpn\.\S+: W: no-manual-page-for-binary connman-vpnd$")
+
+# COPYING is upstream's GPL-2.0 text with the old Franklin Street address.
+# Not changed here: it is the licence text as upstream ships it.
+addFilter(r"connman\.\S+: E: incorrect-fsf-address /usr/share/licenses/connman/COPYING")
+
+# The policy's root block lets connmand, which runs as root, call the agent,
+# counter and notification interfaces of its clients (and connman-vpnd the VPN
+# agent). The destinations are the clients' own bus names, which are only
+# known at run time, so there is no destination to name. Only root gets it.
+addFilter(r"connman\.\S+: E: dbus-policy-allow-without-destination <allow send_interface=\"net\.connman\.(Agent|Counter|Notification)\"/>")
+addFilter(r"connman-vpn\.\S+: E: dbus-policy-allow-without-destination <allow send_interface=\"net\.connman\.vpn\.Agent\"/>")
