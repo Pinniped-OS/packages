@@ -20,9 +20,12 @@ on:
       - auto_merge_disabled
       - dequeued
       - closed
-  # A pull request's checks finished, so it may be ready now.
+  # A pull request's checks finished, so it may be ready now. Build RPMs
+  # usually finishes last; without it here a pull request whose builds end
+  # after its spec checks waits for the schedule, which GitHub can delay by
+  # hours.
   workflow_run:
-    workflows: [Check specs]
+    workflows: [Check specs, Build RPMs]
     types: [completed]
   # A batch landed, so the next one can go in.
   push:
