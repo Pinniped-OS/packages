@@ -1,0 +1,60 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] Build against libbson 2
+
+Fedora 45 ships only libbson 2 (mongo-c-driver 2.x). Its pkg-config
+module is bson2, not libbson-1.0, its headers are only reachable as
+<bson/bson.h>, and it removed bson_as_json(). bson_as_legacy_extended_json()
+is the same function under its new name and gives the same output.
+
+This drops libbson 1 support, so it is not suitable for upstream as is.
+An upstream fix would check for bson2 and fall back to libbson-1.0.
+
+Upstream-Status: Inappropriate [Pinniped OS: Fedora ships only libbson 2]
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -37,8 +37,8 @@
+ pkg_check_modules(GTHREAD2 REQUIRED gthread-2.0)
+ webos_add_compiler_flags(ALL ${GTHREAD2_CFLAGS})
+ 
+-# -- check for libbson
+-pkg_check_modules(LIBBSON REQUIRED libbson-1.0)
++# -- check for libbson 2 (bson2)
++pkg_check_modules(LIBBSON REQUIRED bson2)
+ webos_add_compiler_flags(ALL ${LIBBSON_CFLAGS})
+ 
+ # -- check for pbnjson c and cpp libraries
+diff --git a/inc/DefaultBson.h b/inc/DefaultBson.h
+--- a/inc/DefaultBson.h
++++ b/inc/DefaultBson.h
+@@ -23,7 +23,7 @@
+ #include <list>
+ #include <mutex>
+ 
+-#include <bson.h>
++#include <bson/bson.h>
+ #include <pbnjson.hpp>
+ 
+ class SettingsObject;
+diff --git a/Src/DefaultBson.cpp b/Src/DefaultBson.cpp
+--- a/Src/DefaultBson.cpp
++++ b/Src/DefaultBson.cpp
+@@ -413,7 +413,7 @@
+                 if (isAppend) {
+                     size_t len = 0;
+                     bson_t *doc = bson_new_from_data(itemValue->value.v_doc.data, itemValue->value.v_doc.data_len);
+-                    char *str = bson_as_json(doc, &len);
++                    char *str = bson_as_legacy_extended_json(doc, &len);
+                     storeIntoCache(m_entireIDs.size(), str);
+                     bson_free(str);
+                     bson_destroy(doc);
+@@ -667,7 +667,7 @@
+ 
+                 bson_t *doc = bson_new_from_data(buf, bson_len);
+                 size_t json_len = bson_len;
+-                char *str = bson_as_json(doc, &json_len);
++                char *str = bson_as_legacy_extended_json(doc, &json_len);
+                 bdata->storeIntoCache(id, str);
+ 
+                 pbnjson::JValue jObj = pbnjson::JDomParser::fromString(str);
