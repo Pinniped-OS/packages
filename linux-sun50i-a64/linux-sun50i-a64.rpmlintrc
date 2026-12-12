@@ -1,0 +1,9 @@
+# rpmlint expects modules only in Fedora's kernel packages, which are named
+# kernel-* and run depmod in scriptlets. This package ships depmod's output,
+# made at build time, with its modules.
+addFilter("E: kernel-modules-not-in-kernel-packages")
+addFilter("E: module-without-depmod-postin")
+addFilter("E: module-without-depmod-postun")
+# The modules are compressed and vmlinuz is a PE image, so rpmlint sees no
+# ELF binary.
+addFilter("E: no-binary")
