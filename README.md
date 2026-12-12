@@ -159,6 +159,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`libwebosi18n`](libwebosi18n/) | `libwebosi18n`: localization for webOS components in C and C++ |
 | [`luna-init`](luna-init/) | Default locale, region, timezone and preference files in `/etc/palm` and `/usr/palm` |
 | [`luna-sysservice`](luna-sysservice/) | `com.webos.service.systemservice`: system preferences, locale, time and timezone |
+| [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
