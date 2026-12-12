@@ -27,10 +27,6 @@
 # build until they match. A Fedora release bump of the same Qt version
 # needs neither.
 #
-# Patches:
-#   0001 puts back the Qt 6.11 calls that the 6.12 port replaced (Fedora 45
-#        has Qt 6.11.2). Should go upstream to webOS-ports.
-#
 # meta-webos-ports also adds weboscompositorextensionclient.pc as an alias
 # of webos-platform-interface.pc for older consumers; so does %%install.
 
@@ -41,7 +37,7 @@
 
 # The qtbase tag the four EGL client headers come from. Must equal
 # %%{_qt6_version} at build time.
-%global qtegl_version 6.11.2
+%global qtegl_version 6.12.1
 %global qtegl_url https://raw.githubusercontent.com/qt/qtbase/v%{qtegl_version}/src/plugins/platforms/wayland/plugins/hardwareintegration/wayland-egl
 
 # qt6-qtwayland's version at build time, for the pin below. Empty when it
@@ -63,7 +59,7 @@
 
 Name:           qtwayland-webos
 Version:        6.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The webOS extensions for Qt Wayland
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/qtwayland-webos
@@ -72,7 +68,6 @@ Source1:        %{qtegl_url}/qwaylandeglclientbufferintegration_p.h
 Source2:        %{qtegl_url}/qwaylandeglinclude_p.h
 Source3:        %{qtegl_url}/qwaylandeglwindow_p.h
 Source4:        %{qtegl_url}/qwaylandglcontext_p.h
-Patch:          0001-webos-wayland-egl-build-against-Qt-6.11-as-well-as-6.12.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  make
@@ -112,9 +107,9 @@ and qmake module files for building against %{name}.
 %prep
 echo "%{sha256}  %{SOURCE0}" | sha256sum -c
 sha256sum -c <<EOF
-91df58e80559dfcfded0a00dbe3c59c0b5387178301b42722dffe6e38d329987  %{SOURCE1}
+8577c4399f3c1b350f79d35bd070529b72409fa7e5d4548a5ca811ef1153d728  %{SOURCE1}
 f9e075e8d3b1ea59bddead67e597579f3ad92ffcb3ea41c5839c5813b71ea9fb  %{SOURCE2}
-e1ead2123d22930a91a7ed0e81e0e16f9b020db57f8a011cded476d66936b570  %{SOURCE3}
+0bdb081740f08a9c5e04b92085d9e3d27a4ac7b79c9a223cd89333fbf1b0ebc1  %{SOURCE3}
 562bba790524132bcb6ab3fb3e2444c357974ed7c486a9eaa27e7ed389eba6ab  %{SOURCE4}
 EOF
 if [ "%{_qt6_version}" != "%{qtegl_version}" ]; then
@@ -184,6 +179,11 @@ ln -s webos-platform-interface.pc \
 %{_qt6_archdatadir}/mkspecs/modules/qt_lib_webos_egl_clientbuffer_private.pri
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 6.0.0^20261112gitd65022a-2
+- Rebuild for Fedora's Qt 6.12.1: take the EGL client headers from qtbase
+  v6.12.1
+- Drop the patch that built against Qt 6.11; upstream already targets 6.12
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 6.0.0^20261112gitd65022a-1
 - Package qtwayland-webos from the webOS-ports fork, built against Fedora's
   Qt 6.11

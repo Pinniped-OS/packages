@@ -24,8 +24,6 @@
 # Patches:
 #   0001 finds webos-wayland-extensions' XML in /usr/share/wayland-webos,
 #        not Fedora's /usr/share/qt6/wayland-webos. Could go upstream.
-#   0002 builds against Fedora 45's Qt 6.11 as well as LuneOS's 6.12.
-#        Should go upstream to webOS-ports.
 #
 # -base requires the packages of the QML modules its QML imports, which rpm
 # does not see: qml-webos-bridge (WebOSServices), qml-webos-components
@@ -53,13 +51,12 @@
 
 Name:           luna-surfacemanager
 Version:        2.0.0^%{snapdate}git%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        The core of the Luna Surface Manager, the webOS compositor
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/luna-surfacemanager
 Source0:        %{url}/archive/%{commit}/%{name}-%{commit}.tar.gz
 Patch:          0001-weboscompositor-find-the-webOS-protocol-XML-under-the-prefix.patch
-Patch:          0002-webossurfaceitem-build-against-Qt-6.11-as-well-as-6.12.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  luna-service2-rpm-macros
@@ -213,6 +210,10 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 %{_qt6_archdatadir}/mkspecs/modules/qt_lib_weboscompositorextension_private.pri
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-3
+- Rebuild for Fedora's Qt 6.12.1
+- Drop the patch that built against Qt 6.11; upstream already targets 6.12
+
 * Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-2
 - Require the webOS QML modules that -base imports, now that this repository
   packages them

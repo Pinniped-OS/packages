@@ -53,7 +53,7 @@
 
 Name:           qml-webos-framework
 Version:        1.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        QML widgets and app runtime for webOS
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/qml-webos-framework
@@ -158,6 +158,9 @@ test "$(ls %{buildroot})" = usr
 %{sysbusdir}/services.d/com.webos.booster.service
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261109git0a8e101-2
+- Rebuild for Fedora's Qt 6.12.1
+
 * Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261109git0a8e101-1
 - Package qml-webos-framework from the webOS-ports fork, built against
   Fedora's Qt 6.11
