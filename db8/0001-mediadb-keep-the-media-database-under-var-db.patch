@@ -1,0 +1,42 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] mediadb: keep the media database under /var/db
+
+mediadb.conf puts com.webos.mediadb's database in
+/media/cryptofs/data/db8/mediadb, LG's encrypted data mount. Fedora's
+bootc images have no such mount, and /media there is a symlink to
+run/media, which does not exist at boot, so mojodb-luna cannot create the
+directory and the database never opens. Keep it in /var/db/mediadb, next
+to the main and temporary databases, and empty the same directory in the
+error script.
+
+Pinniped OS specific; not for upstream, where the path suits LG's and
+LuneOS's images.
+---
+--- a/files/conf/mediadb.conf.in
++++ b/files/conf/mediadb.conf.in
+@@ -8,7 +8,7 @@
+ 		}
+ 	},
+ 	"db" : {
+-		"path" : "/media/cryptofs/data/db8/mediadb/media",
++		"path" : "/var/db/mediadb/media",
+ 		"service_name" : "com.webos.mediadb",
+ 		"dynamicIdleTimeoutSec" : 30000,
+ 		"recoveryScriptPath" : "/usr/lib/db8/bin/errorOpenMediaDb.bash",
+@@ -29,7 +29,7 @@
+ 		"enable_sharding": true,
+ 		"shard_db_prefix" : ".webos-db8",
+ 		"device_links_path" : "/var/run/db8/mountpoints/",
+-		"fallback_path" : "/media/cryptofs/data/db8/mediadb",
++		"fallback_path" : "/var/db/mediadb",
+ 		"device_minimum_free_bytes" : 104857600,
+ 		"device_minimum_free_percentage" : 0.725
+ 	},
+--- a/files/scripts/errorOpenMediaDb.bash
++++ b/files/scripts/errorOpenMediaDb.bash
+@@ -1,4 +1,4 @@
+ #! /bin/bash
+ 
+ #clear database
+-rm -rf /media/cryptofs/data/db8/mediadb/media/*
++rm -rf /var/db/mediadb/media/*

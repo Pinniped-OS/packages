@@ -161,6 +161,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`luna-sysservice`](luna-sysservice/) | `com.webos.service.systemservice`: system preferences, locale, time and timezone |
 | [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
 | [`sleepd`](sleepd/) | `com.palm.sleep`, `com.webos.service.power` and `com.webos.service.alarm`: suspend, alarms and shutdown |
+| [`db8`](db8/) | db8, the webOS JSON database (`com.palm.db`, `com.palm.tempdb`, `com.webos.mediadb`), on LevelDB; `db8.service` is not enabled by default |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
