@@ -156,6 +156,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`libwebos-application`](libwebos-application/) | `libwebos-application`: app lifecycle over luna-service2 |
 | [`luneos-components`](luneos-components/) | The `LunaNext.*`, `LuneOS.*` and `QtQuick.Controls.LuneOS` QML modules |
 | [`luna-next-cardshell`](luna-next-cardshell/) | The shell's QML, as the `WebOSCompositor` import of Luna Surface Manager |
+| [`libwebosi18n`](libwebosi18n/) | `libwebosi18n`: localization for webOS components in C and C++ |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
