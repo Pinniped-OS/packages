@@ -162,6 +162,10 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
 | [`sleepd`](sleepd/) | `com.palm.sleep`, `com.webos.service.power` and `com.webos.service.alarm`: suspend, alarms and shutdown |
 | [`db8`](db8/) | db8, the webOS JSON database (`com.palm.db`, `com.palm.tempdb`, `com.webos.mediadb`), on LevelDB; `db8.service` is not enabled by default |
+| [`configd`](configd/) | `configd`, the `com.webos.service.config` service the compositor reads its output geometry from, with `libconfigd` |
+| [`configd-data`](configd-data/) | The layer list and empty base layer that `configd` serves |
+| [`settingsservice`](settingsservice/) | `SettingsService`, the `com.webos.settingsservice` service for system settings such as the locale. Needs `db8` |
+| [`settingsservice-conf`](settingsservice-conf/) | The default settings and setting descriptions `SettingsService` loads, with LuneOS's list of public keys |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
@@ -179,6 +183,13 @@ package provides. sleepd's `10-sleepd.conf`, which sets systemd's
 copies it to `/usr/lib/systemd/sleep.conf.d`. The shell's power menu calls
 `com.webos.service.sleep`, a name sleepd doesn't register, so reboot and
 power off from the shell don't work yet (#85).
+
+`configd.service` and `settings-service.service` are not enabled by any
+preset either; an image enables them next to `ls-hubd.service`. The base
+layer that `configd-data` ships is empty, so the compositor still falls back
+to a 1920x1080 output until a device package puts its `compositorGeometry`
+in `/etc/configd/layers/overlay` (see the
+[`configd-data` spec](configd-data/configd-data.spec)).
 
 ## Checks
 
