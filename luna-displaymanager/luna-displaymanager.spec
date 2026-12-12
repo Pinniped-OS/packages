@@ -22,12 +22,13 @@
 # LunaSysMgrCommon's Settings class reads. It is shipped unchanged. It has
 # no [Hardware] section. LunaSysMgrCommon takes the hardware type from
 # [Hardware] Type in luna.conf, luna-platform.conf or luna-<device>.conf
-# and defaults to "desktop". LuneOS sets Type=device in luna-platform.conf,
-# from luna-sysmgr-conf, which is not packaged. Until a package sets it,
-# this daemon runs in desktop mode: it holds a "display never off" request
-# from the start, so the screen never blanks or locks on idle, and it
-# ignores the ambient light sensor. It allows suspend only with the display
-# off, so the device never suspends on idle either.
+# and defaults to "desktop". luna-sysmgr-conf sets Type=device in
+# luna-platform.conf, as LuneOS does. Nothing requires it, so an image
+# installs it. Without it this daemon runs in desktop mode: it holds a
+# "display never off" request from the start, so the screen never blanks
+# or locks on idle, and it ignores the ambient light sensor. It allows
+# suspend only with the display off, so the device never suspends on idle
+# either.
 #
 # Unit: upstream's files/systemd/luna-displaymanager.service, with ExecStart
 # moved from /usr/sbin to %%{_sbindir}. It binds to nyx.target (nyx-lib)
