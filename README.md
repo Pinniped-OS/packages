@@ -168,6 +168,8 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`settingsservice-conf`](settingsservice-conf/) | The default settings and setting descriptions `SettingsService` loads, with LuneOS's list of public keys |
 | [`configurator`](configurator/) | `com.palm.configurator`, which loads the db8 kinds and permissions in `/etc/palm`; `configurator-db8.service` runs it at boot and is not enabled by default |
 | [`luna-appmanager`](luna-appmanager/) | The webOS application manager and the boot manager the shell waits for |
+| [`luna-authmanager`](luna-authmanager/) | `com.palm.systemmanager` and `com.webos.service.auth`: the device lock, passcode and EAS policy, with the security policy db8 kinds; `luna-authmanager.service` is not enabled by default |
+| [`luna-displaymanager`](luna-displaymanager/) | `com.palm.display`, `com.palm.ambientLightSensor` and `com.palm.SuspendBlocker`: display states, backlight and suspend blocking, with `/etc/palm/luna.conf`; `luna-displaymanager.service` is not enabled by default |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
@@ -179,9 +181,14 @@ until the web app manager (#86) is on the bus.
 The system services above ship systemd units that no preset enables. An
 image that runs the shell enables `luna-sysservice.service`,
 `com.webos.service.battery.service` and `sleepd.service`, and `db8.service`
-and `configurator-db8.service` for the shell's db8 kinds. batteryd and
-sleepd talk to the hardware through nyx-lib's modules, which a device
-package provides. sleepd's `10-sleepd.conf`, which sets systemd's
+and `configurator-db8.service` for the shell's db8 kinds. For the lock
+screen and the brightness menu it also enables `luna-authmanager.service`
+and `luna-displaymanager.service`. batteryd, sleepd and the display manager
+talk to the hardware through nyx-lib's modules, which a device package
+provides. The display manager runs in desktop mode, never blanking,
+locking or suspending on idle, until a package sets `[Hardware] Type=device`
+in `/etc/palm/luna-platform.conf` (LuneOS's luna-sysmgr-conf, not
+packaged). sleepd's `10-sleepd.conf`, which sets systemd's
 `SuspendState=mem`, is in its documentation; an image that runs sleepd
 copies it to `/usr/lib/systemd/sleep.conf.d`. The shell's power menu calls
 `com.webos.service.sleep`, a name sleepd doesn't register, so reboot and
