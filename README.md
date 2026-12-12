@@ -166,6 +166,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`configd-data`](configd-data/) | The layer list and empty base layer that `configd` serves |
 | [`settingsservice`](settingsservice/) | `SettingsService`, the `com.webos.settingsservice` service for system settings such as the locale. Needs `db8` |
 | [`settingsservice-conf`](settingsservice-conf/) | The default settings and setting descriptions `SettingsService` loads, with LuneOS's list of public keys |
+| [`configurator`](configurator/) | `com.palm.configurator`, which loads the db8 kinds and permissions in `/etc/palm`; `configurator-db8.service` runs it at boot and is not enabled by default |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
@@ -176,7 +177,8 @@ that aren't packaged yet, starting with the boot manager.
 
 The system services above ship systemd units that no preset enables. An
 image that runs the shell enables `luna-sysservice.service`,
-`com.webos.service.battery.service` and `sleepd.service`. batteryd and
+`com.webos.service.battery.service` and `sleepd.service`, and `db8.service`
+and `configurator-db8.service` for the shell's db8 kinds. batteryd and
 sleepd talk to the hardware through nyx-lib's modules, which a device
 package provides. sleepd's `10-sleepd.conf`, which sets systemd's
 `SuspendState=mem`, is in its documentation; an image that runs sleepd

@@ -1,0 +1,29 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] BusClient: don't define MOJ_DEBUG
+
+BusClient.h defines MOJ_DEBUG before it includes db8's headers. In db8,
+MOJ_DEBUG adds a field (m_owner) to MojThreadMutex, so every class that
+holds one, such as MojGmainReactor, MojSignal and MojServiceRequest, gets
+a different layout. db8's libraries are built without MOJ_DEBUG, in
+LuneOS and here. The configurator's inline code can then write m_owner
+past the end of mutexes that libmojocore laid out, and Log.cpp, which does not
+include BusClient.h, sees the other layout. GCC's LTO link reports it as
+-Wodr and -Wlto-type-mismatch warnings.
+
+MOJ_DEBUG_LOGGING, which stays, already turns on MojAssert and the
+logging error macros. Dropping MOJ_DEBUG only drops the layout change.
+
+Should go upstream (webOS-ports/configurator).
+---
+--- a/src/BusClient.h
++++ b/src/BusClient.h
+@@ -19,9 +19,6 @@
+ #define BUSCLIENT_H_
+ 
+ #define MOJ_DEBUG_LOGGING
+-#ifndef MOJ_DEBUG
+-#define MOJ_DEBUG
+-#endif
+ 
+ #include "core/MojReactorApp.h"
+ #include "core/MojGmainReactor.h"
