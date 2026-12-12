@@ -160,6 +160,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`luna-init`](luna-init/) | Default locale, region, timezone and preference files in `/etc/palm` and `/usr/palm` |
 | [`luna-sysservice`](luna-sysservice/) | `com.webos.service.systemservice`: system preferences, locale, time and timezone |
 | [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
+| [`sleepd`](sleepd/) | `com.palm.sleep`, `com.webos.service.power` and `com.webos.service.alarm`: suspend, alarms and shutdown |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
@@ -167,6 +168,16 @@ import. An image enables `ls-hubd.service` and `surface-manager.service`.
 The shell and the compositor's QML need the `qml-webos-*` modules (#79).
 Headless, the compositor then starts and waits for webOS system services
 that aren't packaged yet, starting with the boot manager.
+
+The system services above ship systemd units that no preset enables. An
+image that runs the shell enables `luna-sysservice.service`,
+`com.webos.service.battery.service` and `sleepd.service`. batteryd and
+sleepd talk to the hardware through nyx-lib's modules, which a device
+package provides. sleepd's `10-sleepd.conf`, which sets systemd's
+`SuspendState=mem`, is in its documentation; an image that runs sleepd
+copies it to `/usr/lib/systemd/sleep.conf.d`. The shell's power menu calls
+`com.webos.service.sleep`, a name sleepd doesn't register, so reboot and
+power off from the shell don't work yet (#85).
 
 ## Checks
 
