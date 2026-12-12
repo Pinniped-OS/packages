@@ -22,7 +22,7 @@
 # by patching qtbase (meta-luneos/recipes-qt/qt6/qtbase, patches 9903 and
 # 9905); Fedora's qtbase is not patched. So this spec applies the same two
 # patches to an empty directory, adds 0001 (see its header) to make them
-# work with Fedora's Qt 6.11, and installs the result in
+# work with Fedora's unpatched Qt 6, and installs the result in
 # %%{_datadir}/qt-features-webos/qmake-modules. Builds that need it set
 # QMAKEPATH to that directory. Nothing outside it changes, and nothing at run
 # time uses it.
@@ -43,7 +43,7 @@
 
 Name:           qt-features-webos
 Version:        1.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Common Qt features for webOS components
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/qt-features-webos
@@ -53,7 +53,7 @@ Source0:        %{url}/archive/%{commit}/%{name}-%{commit}.tar.gz
 # not to the sources above.
 Source1:        9903-Revert-Remove-qmake-files-that-provide-support-for-b.patch
 Source2:        9905-Revert-Remove-syncqt.pl.patch
-Source3:        0001-qmake-module-features-build-against-Fedora-Qt-6.11.patch
+Source3:        0001-qmake-module-features-build-against-Fedora-Qt.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  make
@@ -143,6 +143,10 @@ install -m 0755 qmake-modules/libexec/syncqt.pl "${qm}/libexec/"
 %{_datadir}/qt-features-webos/
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261113gitcbfb803-2
+- Rebuild for Fedora's Qt 6.12.1
+- Rename patch 0001: it works around Fedora's unpatched qtbase, not Qt 6.11
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261113gitcbfb803-1
 - Package qt-features-webos from the webOS-ports fork, with Qt 5's qmake
   module files in a qmake-modules subpackage

@@ -21,11 +21,10 @@
 # needs a rebuild.
 #
 # Patches:
-#   0001 is meta-webos-ports' patch for WebOS.DeveloperTools, unchanged. It
-#        says Qt 6.12, but Qt 6.11 already has setSpeedModifier() and no
-#        setSlowModeEnabled(), so Fedora 45's Qt 6.11.2 needs it too and no
-#        version guard is needed. Upstream-Status: Pending; it should go to
-#        webosose.
+#   0001 is meta-webos-ports' patch for WebOS.DeveloperTools, unchanged.
+#        Qt 6.12 has setSpeedModifier() and no setSlowModeEnabled(), which
+#        the submissions/59 code calls. Upstream-Status: Pending; it should
+#        go to webosose.
 #
 # webos/mousearea installs WebOS.MouseArea from a qml/ directory that the
 # repository does not have, so it installs nothing. WebOSMouseArea comes
@@ -46,7 +45,7 @@
 
 Name:           qml-webos-components
 Version:        1.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Shared QML modules for webOS
 License:        Apache-2.0
 URL:            https://github.com/webosose/qml-webos-components
@@ -111,6 +110,9 @@ test "$(ls %{buildroot})" = usr
 %{_qt6_qmldir}/WebOS/Global/
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20231030git5c45033-2
+- Rebuild for Fedora's Qt 6.12.1
+
 * Tue Dec 08 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20231030git5c45033-1
 - Package qml-webos-components 1.0.0 (submissions/59) with the
   meta-webos-ports setSpeedModifier patch

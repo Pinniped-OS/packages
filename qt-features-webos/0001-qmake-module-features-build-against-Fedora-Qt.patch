@@ -1,5 +1,5 @@
 From: Pinniped OS <noreply@pinniped-os.invalid>
-Subject: [PATCH] qmake module features: build against Fedora's Qt 6.11
+Subject: [PATCH] qmake module features: build against Fedora's Qt 6
 
 Applies on top of meta-webos-ports' qtbase 9903 and 9905 patches, which
 restore Qt 5's qmake files for building Qt modules (qt_module.prf and

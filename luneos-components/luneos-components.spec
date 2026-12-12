@@ -53,7 +53,7 @@
 
 Name:           luneos-components
 Version:        0.5^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        QML components of the LuneOS card shell and apps
 License:        GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.1-only AND LGPL-3.0-only AND LGPL-3.0-or-later AND (LGPL-3.0-only OR GPL-2.0-or-later) AND Apache-2.0
 URL:            https://github.com/webOS-ports/luneos-components
@@ -120,5 +120,8 @@ popd
 %{_qt6_qmldir}/QtQuick/Controls/LuneOS/
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.5^20261202git643c280-2
+- Rebuild for Fedora's Qt 6.12.1
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.5^20261202git643c280-1
 - Package luneos-components from webOS-ports, built against Fedora's Qt 6.11
