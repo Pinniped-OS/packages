@@ -170,6 +170,7 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`luna-appmanager`](luna-appmanager/) | The webOS application manager and the boot manager the shell waits for |
 | [`luna-authmanager`](luna-authmanager/) | `com.palm.systemmanager` and `com.webos.service.auth`: the device lock, passcode and EAS policy, with the security policy db8 kinds; `luna-authmanager.service` is not enabled by default |
 | [`luna-displaymanager`](luna-displaymanager/) | `com.palm.display`, `com.palm.ambientLightSensor` and `com.palm.SuspendBlocker`: display states, backlight and suspend blocking, with `/etc/palm/luna.conf`; `luna-displaymanager.service` is not enabled by default |
+| [`luna-sysmgr-conf`](luna-sysmgr-conf/) | `/etc/palm/luna-platform.conf` and the other platform settings: marks the system as a device, not a desktop, with generic display and hardware defaults |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
@@ -185,10 +186,13 @@ and `configurator-db8.service` for the shell's db8 kinds. For the lock
 screen and the brightness menu it also enables `luna-authmanager.service`
 and `luna-displaymanager.service`. batteryd, sleepd and the display manager
 talk to the hardware through nyx-lib's modules, which a device package
-provides. The display manager runs in desktop mode, never blanking,
-locking or suspending on idle, until a package sets `[Hardware] Type=device`
-in `/etc/palm/luna-platform.conf` (LuneOS's luna-sysmgr-conf, not
-packaged). sleepd's `10-sleepd.conf`, which sets systemd's
+provides. The image also installs `luna-sysmgr-conf`, which nothing
+requires: its `[Hardware] Type=device` makes the display manager blank,
+lock and suspend on idle. Without it the display manager runs in desktop
+mode and does none of those. Per-device settings such as DPI, grid unit
+and the light sensor go in `/etc/palm/luna-<hardware>.conf` from a device
+package (see the [`luna-sysmgr-conf` spec](luna-sysmgr-conf/luna-sysmgr-conf.spec)).
+sleepd's `10-sleepd.conf`, which sets systemd's
 `SuspendState=mem`, is in its documentation; an image that runs sleepd
 copies it to `/usr/lib/systemd/sleep.conf.d`. The shell's power menu calls
 `com.webos.service.sleep`, a name sleepd doesn't register, so reboot and
