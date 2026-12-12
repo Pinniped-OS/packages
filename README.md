@@ -161,13 +161,14 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`luna-sysservice`](luna-sysservice/) | `com.webos.service.systemservice`: system preferences, locale, time and timezone |
 | [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
 | [`sleepd`](sleepd/) | `com.palm.sleep`, `com.webos.service.power` and `com.webos.service.alarm`: suspend, alarms and shutdown |
+| [`luna-appmanager`](luna-appmanager/) | The webOS application manager and the boot manager the shell waits for |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
-import. An image enables `ls-hubd.service` and `surface-manager.service`.
-The shell and the compositor's QML need the `qml-webos-*` modules (#79).
-Headless, the compositor then starts and waits for webOS system services
-that aren't packaged yet, starting with the boot manager.
+import. An image enables `ls-hubd.service`, `surface-manager.service` and
+`luna-appmanager.service`. The shell and the compositor's QML need the
+`qml-webos-*` modules (#79). The boot manager stays in its startup state
+until the web app manager (#86) is on the bus.
 
 The system services above ship systemd units that no preset enables. An
 image that runs the shell enables `luna-sysservice.service`,
