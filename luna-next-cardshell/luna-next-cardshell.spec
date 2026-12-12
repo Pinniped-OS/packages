@@ -57,7 +57,7 @@
 
 Name:           luna-next-cardshell
 Version:        0.6^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The LuneOS card shell
 License:        GPL-3.0-only AND GPL-3.0-or-later AND Apache-2.0 AND MIT
 URL:            https://github.com/webOS-ports/luna-next-cardshell
@@ -86,6 +86,8 @@ Requires:       nemo-qml-plugin-dbus-qt6%{?_isa}
 Requires:       qt6-qtmultimedia%{?_isa}
 # QtQuick, QtQuick.Controls, .Effects, .Layouts, .Shapes, .Window, QtQml:
 Requires:       qt6-qtdeclarative%{?_isa}
+# The boot manager the shell waits for on the bus before it leaves startup:
+Requires:       luna-appmanager%{?_isa}
 
 %description
 The card shell of LuneOS: the status bar, launcher, dock, cards, gestures,
@@ -128,5 +130,8 @@ done
 %config(noreplace) %{_sysconfdir}/palm/db/permissions/org.webosports.lunalauncher*
 
 %changelog
+* Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261202git933a437-2
+- Require luna-appmanager, the boot manager the shell waits for
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261202git933a437-1
 - Package luna-next-cardshell from webOS-ports

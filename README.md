@@ -167,13 +167,14 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`settingsservice`](settingsservice/) | `SettingsService`, the `com.webos.settingsservice` service for system settings such as the locale. Needs `db8` |
 | [`settingsservice-conf`](settingsservice-conf/) | The default settings and setting descriptions `SettingsService` loads, with LuneOS's list of public keys |
 | [`configurator`](configurator/) | `com.palm.configurator`, which loads the db8 kinds and permissions in `/etc/palm`; `configurator-db8.service` runs it at boot and is not enabled by default |
+| [`luna-appmanager`](luna-appmanager/) | The webOS application manager and the boot manager the shell waits for |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's
-import. An image enables `ls-hubd.service` and `surface-manager.service`.
-The shell and the compositor's QML need the `qml-webos-*` modules (#79).
-Headless, the compositor then starts and waits for webOS system services
-that aren't packaged yet, starting with the boot manager.
+import. An image enables `ls-hubd.service`, `surface-manager.service` and
+`luna-appmanager.service`. The shell and the compositor's QML need the
+`qml-webos-*` modules (#79). The boot manager stays in its startup state
+until the web app manager (#86) is on the bus.
 
 The system services above ship systemd units that no preset enables. An
 image that runs the shell enables `luna-sysservice.service`,
