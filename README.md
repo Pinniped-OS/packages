@@ -121,6 +121,32 @@ that would replace alsa-ucm's, are left out; the spec says why.
 | `chromebook-audio-intel-avs-options` | AVS card names and firmware check, and the MAX98357A amplifier turned off, in `/usr/lib/modprobe.d` | Every machine on AVS |
 | `chromebook-audio-wireplumber` | WirePlumber headroom and Pro Audio rules | Every machine |
 
+## Qualcomm phones
+
+[`qcom-common`](qcom-common/) is Nura's `soc-qcom` (pmaports, pkgver 17) as one
+RPM, so each Qualcomm overlay requires it instead of repeating a package list.
+Its files are pmaports' own, unchanged; the spec header lists where they come
+from and why the licence tag is GPL-3.0-only.
+
+| Package | Installs | Requires |
+| --- | --- | --- |
+| `qcom-common` | A UPower fragment that powers off at a critical battery instead of sleeping, and WirePlumber's `51-qcom.conf` | `bootmac` and `tqftpserv`, plus `upower` and `wireplumber` for the directories its files go in |
+| `qcom-common-modem` | `modem-gnss.service`, which sets the modem's GNSS engine and NMEA output once ModemManager is up | `q6voiced`, `msm-modem-uim-selection`, `ModemManager`, `libqmi-utils` |
+| `qcom-common-qbootctl` | Nothing | `qbootctl` |
+| `qcom-common-vulkan` | Nothing; installs itself beside `qcom-common` and the Vulkan loader | `mesa-vulkan-drivers`, which carries freedreno |
+| `qcom-common-call-audio` | The call-audio idle suspend workaround: a script and a user service. Installs itself beside `qcom-common` and PipeWire | `dbus-tools`, `gawk`, `pipewire-utils`, `procps-ng`, `psmisc` |
+
+No preset enables any unit. An image enables `modem-gnss.service` and, for all
+users, `call-audio-idle-suspend-workaround.service`, and the units of the
+packages above (`qbootctl`, `q6voiced`, `msm-modem-uim-selection`, `bootmac`).
+
+Still missing, so not in any `Requires` (#21): `swclock-offset`, `81voltd` and
+`msm-modem` are in neither Fedora 45 nor the Pocketblue and Mobility SIG Coprs.
+`bootmac`, `q6voiced` and `msm-modem-uim-selection` exist only in Pocketblue's
+`common` Copr, so CI's install step for this package needs that Copr enabled.
+`qcom-common` leaves out `soc-qcom`'s GStreamer ranks, which the issue doesn't
+ask for.
+
 ## ConnMan
 
 [`connman`](connman/) is ConnMan 2.0 for Caspian, whose card shell talks to it
