@@ -263,6 +263,25 @@ These packages set no default applications. Which media formats `plank-player`
 plays depends on the codec libraries an image installs: Fedora's free ffmpeg
 leaves out patented codecs such as H.264.
 
+## On-screen console keyboard
+
+[`buffybox`](buffybox/) builds `buffyboard` from postmarketOS's BuffyBox 3.6.0,
+an on-screen keyboard for the Linux console on phones and tablets with no
+keyboard (factory#304). Fedora 45 has neither BuffyBox nor fbkeyboard. The
+`unl0kr` disk unlock screen and `f0rmz` are in the same source but not built.
+
+| Package | Installs |
+| --- | --- |
+| `buffyboard` | `/usr/bin/buffyboard`, `buffyboard.service` (not enabled), a `getty@.service.d/buffyboard.conf` drop-in, `/etc/buffyboard.conf` and the man pages |
+
+The source tarball and LVGL 9.5.0, which BuffyBox links statically (the spec
+provides `bundled(lvgl)`), are each checked against a SHA-256 sum. Upstream's
+release tarball does not include LVGL, so the spec downloads it separately.
+`buffyboard` draws on `/dev/fb0` only, so it needs a framebuffer console such
+as fbcon with getty. Whether it shows over kmscon is untested (factory#304
+step 1). No preset enables the unit;
+an image decides where it runs. Not tested on a device.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
