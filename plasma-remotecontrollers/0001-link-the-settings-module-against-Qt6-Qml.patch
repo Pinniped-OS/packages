@@ -1,0 +1,32 @@
+Link the settings module against Qt6::Qml
+
+kcm/remotecontroller.cpp includes <QtQml>, but nothing in the build finds or
+links Qt6::Qml. On Fedora 45 the include path then lacks QtQml and the
+module fails to compile:
+
+  remotecontroller.cpp:16:10: fatal error: QtQml: No such file or directory
+
+Written for the Pinniped OS packages repository. It is not sent upstream.
+Licence: BSD-2-Clause, as the build files it changes.
+
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -23,6 +23,7 @@
+     Core
+     DBus
+     Gui
++    Qml
+     WaylandClient
+ )
+ find_package(KF6 ${KF_MIN_VERSION} COMPONENTS REQUIRED
+--- a/kcm/CMakeLists.txt
++++ b/kcm/CMakeLists.txt
+@@ -10,6 +10,7 @@
+ kcmutils_add_qml_kcm(kcm_mediacenter_remotecontrollers SOURCES ${kcm_mediacenter_remotecontrollers_SRCS})
+ target_link_libraries(kcm_mediacenter_remotecontrollers PRIVATE
+     Qt::DBus
++    Qt::Qml
+     KF6::I18n
+     KF6::KCMUtilsQuick
+ )

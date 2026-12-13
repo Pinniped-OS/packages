@@ -1,0 +1,17 @@
+# rpmlint filters for plasma-remotecontrollers. Each one is narrow and says why.
+
+# KDE's LICENSES folder holds the licence texts as the FSF published them,
+# with the old Franklin Street address. They ship as upstream wrote them.
+addFilter(r"plasma-remotecontrollers\.\S+: E: incorrect-fsf-address /usr/share/licenses/plasma-remotecontrollers/(L?GPL-2\.[01]-(only|or-later))\.txt")
+
+# KDE's own licence references for the GPL and LGPL. Fedora's licence data
+# doesn't list them; Fedora's licensing guidelines allow them.
+addFilter(r"plasma-remotecontrollers.*: W: invalid-license LicenseRef-KDE-Accepted-L?GPL")
+
+# The settings module's launcher entry runs systemsettings, which
+# plasma-bigscreen's own settings application provides.
+addFilter(r"plasma-remotecontrollers\.\S+: W: desktopfile-without-binary /usr/share/applications/kcm_mediacenter_remotecontrollers\.desktop systemsettings")
+
+# The daemon has no manual page upstream. It is started by its autostart
+# entry, not from a shell.
+addFilter(r"plasma-remotecontrollers\.\S+: W: no-manual-page-for-binary plasma-remotecontrollers")

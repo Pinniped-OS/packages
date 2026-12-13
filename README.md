@@ -231,6 +231,38 @@ to a 1920x1080 output until a device package puts its `compositorGeometry`
 in `/etc/configd/layers/overlay` (see the
 [`configd-data` spec](configd-data/configd-data.spec)).
 
+## Plasma Bigscreen
+
+Fedora 45 ships `plasma-bigscreen` but not the remote control and media apps
+that go with it. These are for Elephant, the TV image. Nothing is tested on a
+device yet.
+
+| Package | Installs | Source |
+| --- | --- | --- |
+| [`plasma-remotecontrollers`](plasma-remotecontrollers/) | `plasma-remotecontrollers`, the daemon that turns TV remotes (HDMI-CEC) and game controllers into key and pointer events, its settings module and its udev rule for `/dev/uinput` | The head of `master` (6.4.50), pinned to a commit. KDE has released nothing since the Qt 5 version 5.27.12 |
+| [`aura-browser`](aura-browser/) | The Bigscreen web browser | KDE's 26.11.0 tarball |
+| [`plank-player`](plank-player/) | The Bigscreen media player | KDE's 26.11.0 tarball |
+
+Each one is checked against a SHA-256 sum in the spec. The two apps need the
+`org.kde.bigscreen.ui` QML module, which `plasma-bigscreen` installs, so they
+require it. KDE publishes the 26.11.0 tarballs under `unstable` on
+download.kde.org; the specs do not check their `.sig` files.
+
+`aura-browser` builds in Brave's ad-block client (MPL-2.0) and a May 2022
+EasyList snapshot (GPL-3.0-or-later or CC BY-SA 3.0), which upstream's
+licence file doesn't list. The spec declares both and provides `bundled(...)`
+for the code. The list is not updated at run time.
+
+`plasma-remotecontrollers` starts in every Plasma session through
+`/etc/xdg/autostart`, as upstream installs it, not only in Bigscreen. It is
+built with libcec, SDL3 and libevdev, without Wiimote support (Fedora has no
+libxwiimote). The spec carries one patch that links Qt6::Qml, without which the
+settings module doesn't compile, and moves the udev rule out of `lib64`.
+
+These packages set no default applications. Which media formats `plank-player`
+plays depends on the codec libraries an image installs: Fedora's free ffmpeg
+leaves out patented codecs such as H.264.
+
 ## Checks
 
 On every pull request, CI runs in a `fedora:45` container for each package
