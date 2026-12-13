@@ -65,3 +65,6 @@ Bluetooth, the GPU, the DSPs, sensors and charging worked. Calls (#36), the
 modem in ModemManager (#38), microphone capture (#49) and haptics (#41) didn't.
 Those, and the other sub-issues of #11, are what stands between it and
 `Fedora` in the table.
+
+What Fedora's config lacks for the phone, option by option, is in
+[oneplus6-kernel-gaps.md](oneplus6-kernel-gaps.md).
