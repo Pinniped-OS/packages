@@ -1,0 +1,8 @@
+# rpmlint filters for plank-player. Each one is narrow and says why.
+
+# KDE's LICENSES folder holds the licence texts as the FSF published them,
+# with the old Franklin Street address. They ship as upstream wrote them.
+addFilter(r"plank-player\.\S+: E: incorrect-fsf-address /usr/share/licenses/plank-player/GPL-2\.0-or-later\.txt")
+
+# The player has no manual page upstream. It is started from its desktop entry.
+addFilter(r"plank-player\.\S+: W: no-manual-page-for-binary plank-player")
