@@ -11,3 +11,5 @@ QCOM_Q6V5_MSS = "y"
 QCOM_Q6V5_PAS = "y"
 QCOM_IPA = "y"
 ATH10K_SNOC = "y"
+NET_VENDOR_QUALCOMM = "y" # Menu gate: RMNET is hidden while it is off
+RMNET = "y" # Unwraps IPA's MAP packets; Fedora leaves it off

@@ -196,8 +196,11 @@ Options Fedora leaves off that the phone doesn't need: `QRTR_TUN`,
 
 ## What to do with this
 
-- Ask Fedora to enable `NET_VENDOR_QUALCOMM` and `RMNET=m`, or add both to
-  the SoC config, and add `RMNET` to `sdm845.toml` so CI checks it.
+- `linux-sdm845` now enables `NET_VENDOR_QUALCOMM=y` and `RMNET=m` in
+  `linux-sdm845/sdm845.config`, and `sdm845.toml` checks both, so CI fails if
+  the merged config loses either. Fedora's own kernel still lacks them; the
+  OnePlus 6 can retire `linux-sdm845` only once Fedora enables them (ask
+  upstream) or the device is confirmed not to need them.
 - Keep the rules in `linux-sdm845/sdm845.toml` for the options already there.
   They cover display, touch, remoteprocs, IPA and Wi-Fi. The UFS, charger,
   gauge, audio, QRTR, GLINK and power-sequencing options above aren't
