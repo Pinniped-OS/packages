@@ -1,5 +1,7 @@
 # Generated from kernel-soc.defines and .github/kernel/kernel-soc.spec.in.
 # Regenerate the package spec after changing either input.
+# Which arch/arm64/boot/dts folder holds the SoC's device trees.
+%{!?dtb_vendor:%global dtb_vendor qcom}
 Name:           linux-%{soc}
 Version:        %{kernel_version}
 Release:        1%{?dist}
@@ -18,7 +20,9 @@ Source8:        %{soc}.toml
 
 ExclusiveArch:  aarch64
 BuildRequires:  bc, bison, flex, gcc, gcc-aarch64-linux-gnu, make
-BuildRequires:  elfutils-libelf-devel, kmod, openssl-devel, perl, python3 >= 3.11, xz
+BuildRequires:  elfutils-libelf-devel, kmod, openssl, openssl-devel, perl, python3 >= 3.11, xz
+# The build compresses the ZBOOT image with zstd and packs kheaders with cpio.
+BuildRequires:  cpio, tar, zstd
 
 %description
 Linux kernel for %{soc} devices based on the Fedora ARK configuration.
@@ -45,9 +49,9 @@ make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 rm -f %{buildroot}%{_prefix}/lib/modules/$kver/build
 install -Dm0644 arch/arm64/boot/vmlinuz.efi \
     %{buildroot}%{_prefix}/lib/modules/$kver/vmlinuz
-install -d %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/qcom
-install -m0644 arch/arm64/boot/dts/qcom/%{soc}-*.dtb \
-    %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/qcom/
+install -d %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/%{dtb_vendor}
+install -m0644 arch/arm64/boot/dts/%{dtb_vendor}/%{soc}-*.dtb \
+    %{buildroot}%{_prefix}/lib/modules/$kver/dtbs/%{dtb_vendor}/
 %endif
 
 %files

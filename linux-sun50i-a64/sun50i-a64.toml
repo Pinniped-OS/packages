@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# What the PinePhone needs from the kernel.
+["category:soc".">=0.0.0"."aarch64"]
+ARCH_SUNXI = "builtin"
+EFI_ZBOOT = "builtin"
+PINCTRL_SUN50I_A64 = "builtin"
+PINCTRL_SUN50I_A64_R = "builtin"
+MMC_SUNXI = "y"
+MFD_AXP20X_RSB = "y"
+REGULATOR_AXP20X = "y"
+
+# Wi-Fi: mmc1's power sequence takes PL2 through the reset core.
+PWRSEQ_SIMPLE = "y"
+RESET_GPIO = "y"
+RTW88_8723CS = "y"
+
+# Bluetooth
+BT_HCIUART = "y"
+BT_HCIUART_RTL = "builtin"
+
+# Display and touch
+DRM_SUN4I = "y"
+DRM_SUN6I_DSI = "y"
+DRM_PANEL_SITRONIX_ST7703 = "y"
+DRM_LIMA = "y"
+TOUCHSCREEN_GOODIX = "y"

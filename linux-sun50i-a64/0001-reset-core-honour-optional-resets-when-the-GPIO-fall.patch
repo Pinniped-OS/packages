@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yang Siyuan <hsyysy@163.com>
+Date: Tue, 17 Nov 2026 19:08:12 +0800
+Subject: [PATCH] reset: core: honour optional resets when the GPIO fallback
+ returns -ENOENT
+
+__fwnode_reset_control_get() honours RESET_CONTROL_FLAGS_BIT_OPTIONAL by
+returning NULL when the requested reset is not described in the device
+tree.  The reset-gpio fallback breaks this: when
+__reset_add_reset_gpio_device() fails with -ENOENT, the error is returned
+even for an optional reset.
+
+This is reachable on Allwinner SoCs, whose pinctrl uses three-cell GPIO
+specifiers.  The reset-gpio fallback only supports two cells, so it
+returns -ENOENT and a consumer asking for an optional reset fails to
+probe instead of falling back to its own GPIO handling.  mmc-pwrseq-simple
+on the Anbernic RG35XX family hits this: its wifi_pwrseq node has
+reset-gpios but no resets, so the SDIO WiFi adapter never probes.
+
+Return NULL only for -ENOENT when the reset was requested as optional.
+A reset that is described but cannot be used is still an error, so
+-EPROBE_DEFER and all other failures are propagated.
+
+Signed-off-by: Yang Siyuan <hsyysy@163.com>
+Reviewed-by: Philipp Zabel <p.zabel@pengutronix.de>
+Signed-off-by: Philipp Zabel <p.zabel@pengutronix.de>
+(cherry picked from commit 586a87701101ba11477c8b5cdc1528413318ab77)
+[Pinniped: applies unchanged to v7.3. Without it the PinePhone 1.2's
+ wifi-pwrseq fails to probe, because r_pio uses three-cell GPIO
+ specifiers, and the RTL8723CS is never powered.]
+Link: https://git.kernel.org/torvalds/c/586a87701101ba11477c8b5cdc1528413318ab77
+Pinniped-Issue: Pinniped-OS/packages#4
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ drivers/reset/core.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/reset/core.c b/drivers/reset/core.c
+index 38e189d04d09..daa4038cfbad 100644
+--- a/drivers/reset/core.c
++++ b/drivers/reset/core.c
+@@ -1181,6 +1181,8 @@ __fwnode_reset_control_get(struct fwnode_handle *fwnode, const char *id, int ind
+ 		ret = __reset_add_reset_gpio_device(fwnode, &args);
+ 		if (ret) {
+ 			fwnode_handle_put(args.fwnode);
++			if (ret == -ENOENT && optional)
++				return NULL;
+ 			return ERR_PTR(ret);
+ 		}
+ 	}
