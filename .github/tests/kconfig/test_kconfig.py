@@ -68,7 +68,7 @@ class KconfigCheckTests(unittest.TestCase):
             options = ("ARCH_QCOM", "EFI_ZBOOT", "DRM_MSM",
                        "DRM_PANEL_SAMSUNG_SOFEF00", "DRM_PANEL_SAMSUNG_S6E3FC2X01",
                        "RMI4_CORE", "RMI4_I2C", "QCOM_Q6V5_MSS", "QCOM_Q6V5_PAS",
-                       "QCOM_IPA", "ATH10K_SNOC")
+                       "QCOM_IPA", "ATH10K_SNOC", "NET_VENDOR_QUALCOMM", "RMNET")
             config.write_text("".join(f"CONFIG_{option}=y\n" for option in options))
             args = ("--rules", str(rules), "--set", "soc",
                     "--arch", "aarch64", "--kernel-version", "7.3")
@@ -80,6 +80,40 @@ class KconfigCheckTests(unittest.TestCase):
             result = self.run_check(config, *args)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("CONFIG_DRM_PANEL_SAMSUNG_SOFEF00:", result.stderr)
+
+    def test_sdm845_rmnet_needs_its_menu_gate(self):
+        # Fedora's aarch64 config has "# CONFIG_NET_VENDOR_QUALCOMM is not set",
+        # which hides RMNET. The rules must fail on that, and pass as modules.
+        rules = ROOT / "linux-sdm845/sdm845.toml"
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "config"
+            options = ("ARCH_QCOM", "EFI_ZBOOT", "DRM_MSM",
+                       "DRM_PANEL_SAMSUNG_SOFEF00", "DRM_PANEL_SAMSUNG_S6E3FC2X01",
+                       "RMI4_CORE", "RMI4_I2C", "QCOM_Q6V5_MSS", "QCOM_Q6V5_PAS",
+                       "QCOM_IPA", "ATH10K_SNOC")
+            base = "".join(f"CONFIG_{option}=y\n" for option in options)
+            args = ("--rules", str(rules), "--set", "soc",
+                    "--arch", "aarch64", "--kernel-version", "7.3")
+            config.write_text(base + "CONFIG_NET_VENDOR_QUALCOMM=y\nCONFIG_RMNET=m\n")
+            result = self.run_check(config, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config.write_text(base + "# CONFIG_NET_VENDOR_QUALCOMM is not set\n")
+            result = self.run_check(config, *args)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("CONFIG_NET_VENDOR_QUALCOMM:", result.stderr)
+            self.assertIn("CONFIG_RMNET:", result.stderr)
+            config.write_text(base + "CONFIG_NET_VENDOR_QUALCOMM=y\n")
+            result = self.run_check(config, *args)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertNotIn("CONFIG_NET_VENDOR_QUALCOMM:", result.stderr)
+            self.assertIn("CONFIG_RMNET:", result.stderr)
+
+    def test_sdm845_fragment_enables_rmnet(self):
+        # The checker runs on the merged config in CI; this catches a dropped
+        # fragment line before the kernel config job does.
+        lines = (ROOT / "linux-sdm845/sdm845.config").read_text().splitlines()
+        self.assertIn("CONFIG_NET_VENDOR_QUALCOMM=y", lines)
+        self.assertIn("CONFIG_RMNET=m", lines)
 
     def test_rule_semantics_and_input_errors(self):
         with tempfile.TemporaryDirectory() as temp:
