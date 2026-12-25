@@ -2,8 +2,9 @@
 
 The `Build RPMs` workflow (`.github/workflows/build.yml`) builds the binary
 RPMs of each package a pull request changes. It runs on pull requests and in
-the merge queue. Its last job, `RPMs built`, passes when every build passed.
-It is not a required check yet.
+the merge queue, and `Publish RPMs` calls it to build every package. Its
+last job, `RPMs built`, passes when every build passed. It is not a
+required check yet.
 
 ## What it does
 
@@ -91,11 +92,51 @@ test the plan. `Check specs` runs those tests in Fedora, without network.
 - **Kernels are not built by default.** A `linux-*` package takes hours to
   build, close to the 6-hour limit of a GitHub-hosted runner. The `Check
   specs` workflow still checks their configuration on every pull request.
-- **Nothing is published.** Where RPMs get published (COPR, or a repository
-  of our own) is still open in #1. The artifact is for testing only.
+- **It publishes nothing.** Publishing is the `Publish RPMs` workflow,
+  below. A pull request's artifact is for testing only.
 - The `--with system_logos` build of `pinniped-logos` is not built.
 - **No in-repo package comes from an earlier run.** A group rebuilds every
   in-repo package it needs, each time.
+
+## Publishing
+
+The `Publish RPMs` workflow (`.github/workflows/publish.yml`) runs when a
+push to `main` changes a package or the build scripts, and by hand. It:
+
+1. calls `Build RPMs` for every package except kernels, on x86_64 and
+   aarch64. If any package fails, nothing is published;
+2. makes one dnf repository per architecture from the artifacts
+   (`.github/scripts/publish-repo.sh`): that architecture's RPMs and every
+   `noarch` RPM, without source RPMs, debuginfo, debugsource or the test
+   fixture;
+3. pushes each repository to GitHub Packages. GitHub has no RPM registry,
+   so each goes to ghcr.io as a container image that holds only the
+   repository, in `/repo`. The two images share one multi-arch tag:
+   - `ghcr.io/pinniped-os/packages:f45`, which moves with every run;
+   - `ghcr.io/pinniped-os/packages:f45-<date>.<run>`, which doesn't.
+
+The factory mounts the image while it builds and installs from `/repo` with
+dnf. It pins the image by digest in its `Containerfile`, and Renovate opens
+a pull request there when `f45` moves, so a new package reaches an image
+only through the factory's own CI. To look inside:
+
+```bash
+podman create --name pkgs ghcr.io/pinniped-os/packages:f45 /
+podman cp pkgs:/repo ./repo && podman rm pkgs
+```
+
+Not done:
+
+- **The RPMs are not signed.** The factory trusts them through the pinned
+  digest. A repository that a running system could add to dnf needs signed
+  RPMs and signed metadata first.
+- **Kernels are not published.** They are not built by default (below).
+- **Every run rebuilds everything.** Two runs of the same commit give
+  RPMs with the same names and different contents, which is why the
+  factory pins a digest and not a tag.
+
+The package starts private on ghcr.io. It has to be made public once, in
+its settings on GitHub, before the factory or anyone else can pull it.
 
 ## Building a kernel
 

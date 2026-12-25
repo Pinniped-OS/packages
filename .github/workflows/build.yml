@@ -3,7 +3,7 @@ name: Build RPMs
 # Builds the binary RPMs of each changed package for Fedora 45, in a clean
 # fedora:45 container per package and architecture, then installs and lints
 # them and keeps them as a short-lived workflow artifact. It publishes
-# nothing: where RPMs get published is still open in #1.
+# nothing itself: publish.yml calls it from main and publishes what it built.
 #
 # Packages that depend on each other build together, in order, in one
 # container per architecture, and a changed package also rebuilds the
@@ -41,9 +41,27 @@ on:
         description: Also build kernel (linux-*) packages, which takes hours
         type: boolean
         default: false
+  # publish.yml calls this to build every package (kernels aside) before it
+  # publishes them. The artifacts are then the caller's run's.
+  workflow_call:
+    inputs:
+      packages:
+        description: Package folders to build, space-separated (empty for all)
+        type: string
+        default: ""
+      kernels:
+        description: Also build kernel (linux-*) packages
+        type: boolean
+        default: false
+      called:
+        description: Set by a calling workflow, so the packages input is read as on a hand run
+        type: boolean
+        default: true
 
 permissions: {}
 
+# github.workflow is the caller's name under workflow_call, so a publish run
+# and a pull request's run never share a group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -66,6 +84,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           REQUESTED: ${{ inputs.packages }}
+          # True only through workflow_call; a hand run has no such input.
+          CALLED: ${{ inputs.called || false }}
         # Copied from check.yml's "Find changed packages" rather than shared,
         # so the two workflows can change independently. Differences: a change
         # to this workflow or its scripts builds every package and the test
@@ -84,7 +104,7 @@ jobs:
           kernel_files=(.github/kernel .github/kconfig .github/scripts/kconfig-check.py
             .github/scripts/configure-soc-kernel.sh)
           packages=()
-          if [[ "${EVENT}" == "workflow_dispatch" ]]; then
+          if [[ "${EVENT}" == "workflow_dispatch" || "${CALLED}" == "true" ]]; then
             read -ra requested <<< "${REQUESTED}"
             if (( ${#requested[@]} == 0 )); then
               packages=("${all[@]}" "${fixture}")

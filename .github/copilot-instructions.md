@@ -15,8 +15,10 @@ built in `pinniped-os/factory`. Read `README.md` and `docs/devices.md` first.
 - Prefer Fedora, then an existing Fedora COPR (Pocketblue, the Mobility SIG,
   Fedora Asahi Remix), and only then a spec here. Record each device's
   sources in `docs/devices.md`.
-- Where binary RPMs are built and published is still undecided (#1). Don't
-  add a publishing pipeline or a COPR integration until that's settled.
+- Binary RPMs build in this repository's CI. From `main`, `publish.yml`
+  publishes them to GitHub Packages as a dnf repository in the
+  `ghcr.io/pinniped-os/packages` image, which the factory pins by digest
+  (`docs/ci.md`). There is no COPR.
 
 ## Checks
 
