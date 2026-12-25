@@ -1,0 +1,56 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] base: let WEBOS_COMPOSITOR_ALPHA_BUFFER=0 give an opaque
+ output window
+
+main() asks for an alpha buffer on every compositor window, and
+WebOSCompositorWindow clears to a transparent color (which makes
+QQuickWindow ask for one too), so that video on a plane below the graphics
+can show through. With Qt's eglfs KMS
+backend the EGL config then has alpha, and the framebuffer handed to the
+display is ARGB8888. A display whose primary plane takes only XRGB8888
+(virtio-gpu, simpledrm, some panels) refuses it: drmModeSetCrtc and every
+page flip fail with EINVAL, and the screen keeps what it showed before.
+"format": "xrgb8888" in the eglfs config does not help, as the EGL config
+still has alpha.
+
+Keep the default, and let WEBOS_COMPOSITOR_ALPHA_BUFFER=0 leave the alpha
+buffer off and clear to black, for a machine with no video plane to show
+through to.
+
+Upstream-Status: Pending
+---
+diff --git a/base/src/main.cpp b/base/src/main.cpp
+index 96d3271..3c138ee 100644
+--- a/base/src/main.cpp
++++ b/base/src/main.cpp
+@@ -125,8 +125,10 @@ int main(int argc, char *argv[])
+ #endif
+     qInstallMessageHandler(WebOSCoreCompositor::logger);
+ 
+-    // We want the main compositor window to be able to be transparent
+-    QQuickWindow::setDefaultAlphaBuffer(true);
++    // We want the main compositor window to be able to be transparent,
++    // unless the display cannot scan out a buffer with alpha.
++    if (qEnvironmentVariable("WEBOS_COMPOSITOR_ALPHA_BUFFER", QStringLiteral("1")) != QLatin1String("0"))
++        QQuickWindow::setDefaultAlphaBuffer(true);
+ 
+     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts, true);
+     QGuiApplication app(argc, argv);
+diff --git a/modules/weboscompositor/weboscompositorwindow.cpp b/modules/weboscompositor/weboscompositorwindow.cpp
+index 2199bae..9c19423 100644
+--- a/modules/weboscompositor/weboscompositorwindow.cpp
++++ b/modules/weboscompositor/weboscompositorwindow.cpp
+@@ -102,7 +102,12 @@ WebOSCompositorWindow::WebOSCompositorWindow(QString screenName, QString geometr
+ #if QT_VERSION < QT_VERSION_CHECK(6,0,0)
+     setClearBeforeRendering(true);
+ #endif
+-    setColor(Qt::transparent);
++    // QQuickWindow::setColor() turns the alpha buffer on for a translucent
++    // color, whatever the format says.
++    if (qEnvironmentVariable("WEBOS_COMPOSITOR_ALPHA_BUFFER", QStringLiteral("1")) != QLatin1String("0"))
++        setColor(Qt::transparent);
++    else
++        setColor(Qt::black);
+ 
+     // We need a platform window right now
+     create();
