@@ -17,11 +17,11 @@ permissions:
 jobs:
   changed:
     name: Find changed packages
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       packages: ${{ steps.find.outputs.packages }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: find
@@ -56,10 +56,10 @@ jobs:
 
   self-test:
     name: Test the spec checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: registry.fedoraproject.org/fedora:45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the fixture package
         working-directory: .github/tests
         run: bash ../scripts/check-spec.sh pinniped-hello
@@ -71,9 +71,9 @@ jobs:
 
   kconfig-self-test:
     name: Test kernel config checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -B -m unittest discover -s .github/tests/kconfig -p 'test_*.py' -v
       - name: Test the SoC kernel release bump
         run: python3 -B -m unittest discover -s .github/tests/bump -p 'test_*.py' -v
@@ -84,10 +84,10 @@ jobs:
     name: rpmlint and source RPM
     needs: changed
     if: needs.changed.outputs.packages != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: registry.fedoraproject.org/fedora:45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
           PACKAGES: ${{ needs.changed.outputs.packages }}
         run: |
@@ -98,10 +98,10 @@ jobs:
     name: Check merged kernel configurations
     needs: changed
     if: needs.changed.outputs.packages != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: registry.fedoraproject.org/fedora:45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
           PACKAGES: ${{ needs.changed.outputs.packages }}
         run: |
@@ -134,7 +134,7 @@ jobs:
     name: Specs checked
     needs: [changed, self-test, kconfig-self-test, check, kernel-config]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
