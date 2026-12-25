@@ -2,12 +2,13 @@
 # shell (Caspian, factory#101; packages#85). It registers com.palm.sleep,
 # com.webos.service.power and com.webos.service.alarm.
 #
-# The card shell's power menu and shutdown screen call
-# luna://com.webos.service.sleep/shutdown/..., a name this sleepd does not
-# register (its role file allows only the three above). The same /shutdown
-# methods are on com.webos.service.power. So with this package the shell's
-# reboot, power off and shutdown handshake still get no answer; that needs
-# a change in the shell or in sleepd, tracked in packages#85.
+# The card shell's power menu and shutdown screen call sleepd's /shutdown
+# methods (machineOff, machineReboot and the shutdown handshake). Those are
+# in the sleep.management group, which upstream grants to no client the
+# shell runs as, so sleepd-cardshell.perm.json grants it to the card shell.
+# The shell called them on com.webos.service.sleep, a name nothing
+# registers; luna-next-cardshell is patched to use com.palm.sleep
+# (packages#92).
 #
 # Source: webOS-ports/sleepd at the commit meta-webos-ports (branch wrynose)
 # builds (meta-luneos/recipes-webos-ose/sleepd, PV 2.0.0-20). The fork has no
@@ -49,12 +50,13 @@
 
 Name:           sleepd
 Version:        2.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Suspend, alarm and shutdown daemon for webOS
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/sleepd
 Source0:        %{url}/archive/%{commit}/%{name}-%{commit}.tar.gz
 Source1:        sleepd.conf
+Source2:        sleepd-cardshell.perm.json
 
 BuildRequires:  cmake
 BuildRequires:  cmake-modules-webos
@@ -93,6 +95,8 @@ export sbindir=%{_sbindir}
 %install
 %cmake_install
 rm %{buildroot}%{_localstatedir}/preferences/com.palm.sleep/alarms.xml
+install -Dpm0644 %{SOURCE2} \
+    %{buildroot}%{_datadir}/luna-service2/client-permissions.d/sleepd-cardshell.perm.json
 %luna_service2_manifest
 sed 's|^ExecStart=/usr/sbin/|ExecStart=%{_sbindir}/|' files/systemd/%{name}.service \
     > %{name}.service
@@ -117,6 +121,7 @@ cp -p files/systemd/sleep.conf.d/10-sleepd.conf .
 %config(noreplace) %{_sysconfdir}/default/sleepd.conf
 %{_datadir}/luna-service2/api-permissions.d/com.webos.service.sleep.api.json
 %{_datadir}/luna-service2/client-permissions.d/com.webos.service.sleep.perm.json
+%{_datadir}/luna-service2/client-permissions.d/sleepd-cardshell.perm.json
 %{_datadir}/luna-service2/groups.d/com.webos.service.sleep.groups.json
 %{_datadir}/luna-service2/manifests.d/%{name}.manifest.json
 %{_datadir}/luna-service2/roles.d/com.webos.service.sleep.role.json
@@ -126,6 +131,9 @@ cp -p files/systemd/sleep.conf.d/10-sleepd.conf .
 %ghost %dir %{_localstatedir}/preferences/com.palm.sleep
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261103git1723828-2
+- Let the card shell call the shutdown methods (sleep.management)
+
 * Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261103git1723828-1
 - Package sleepd, which provides com.palm.sleep, com.webos.service.power
   and com.webos.service.alarm, with its system bus files and an unenabled

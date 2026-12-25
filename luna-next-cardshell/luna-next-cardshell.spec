@@ -57,7 +57,7 @@
 
 Name:           luna-next-cardshell
 Version:        0.6^%{snapdate}git%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        The LuneOS card shell
 License:        GPL-3.0-only AND GPL-3.0-or-later AND Apache-2.0 AND MIT
 URL:            https://github.com/webOS-ports/luna-next-cardshell
@@ -97,6 +97,15 @@ written in QML for Luna Surface Manager.
 %prep
 echo "%{sha256}  %{SOURCE0}" | sha256sum -c
 %autosetup -p1 -n %{name}-%{commit}
+# The power menu and the shutdown screen call
+# luna://com.webos.service.sleep/shutdown/..., a name nothing in LuneOS
+# registers (packages#92). sleepd has these methods on com.palm.sleep, so
+# power off and reboot go there. Fail if upstream moves the calls, so this
+# doesn't go stale unseen.
+calls="$(grep -rl 'luna://com.webos.service.sleep/shutdown/' qml)"
+test -n "${calls}"
+sed -i 's|luna://com.webos.service.sleep/shutdown/|luna://com.palm.sleep/shutdown/|' ${calls}
+! grep -rn 'com.webos.service.sleep' qml
 
 %build
 %cmake \
@@ -130,6 +139,9 @@ done
 %config(noreplace) %{_sysconfdir}/palm/db/permissions/org.webosports.lunalauncher*
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261202git933a437-3
+- Call sleepd's shutdown methods on com.palm.sleep, the name it registers
+
 * Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261202git933a437-2
 - Require luna-appmanager, the boot manager the shell waits for
 

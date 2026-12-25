@@ -39,11 +39,15 @@
 
 Name:           com.webos.service.battery
 Version:        1.0.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Battery and charger service for webOS (batteryd)
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/com.webos.service.battery
 Source0:        %{url}/archive/%{commit}/%{name}-%{commit}.tar.gz
+# Found in a virtual machine, which batteryd powered off a minute after boot.
+Patch:          0001-batteryd-do-not-power-off-a-machine-that-has-no-battery.patch
+# The name batteryd calls is not on the bus (packages#92).
+Patch:          0002-batteryd-ask-com.palm.sleep-to-power-off.patch
 
 BuildRequires:  cmake
 BuildRequires:  cmake-modules-webos
@@ -118,6 +122,11 @@ install -Dpm0644 %{name}.service %{buildroot}%{_unitdir}/%{name}.service
 %{_libdir}/pkgconfig/batteryd.pc
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261125git14f1213-2
+- Do not power off a machine that has had no battery since batteryd started
+- Call com.palm.sleep for the critical-battery power off; the name it called
+  is not registered
+
 * Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0.0^20261125git14f1213-1
 - Package batteryd, which provides com.webos.service.battery, with its
   system bus files and an unenabled systemd unit

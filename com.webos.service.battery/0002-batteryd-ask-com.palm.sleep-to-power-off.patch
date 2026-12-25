@@ -1,0 +1,25 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] batteryd: ask com.palm.sleep to power off
+
+The shutdown state calls com.webos.service.sleep/shutdown/machineOff.
+Nothing registers that name: sleepd is com.palm.sleep,
+com.webos.service.power and com.webos.service.alarm, and its machineOff is
+com.palm.sleep/shutdown/machineOff. The call failed with "service does not
+exist", so a flat or overheated battery was logged and the machine stayed
+on. batteryd already holds the sleep.management group that method wants.
+
+Upstream-Status: Pending
+---
+diff --git a/batteryd/charging/charging_logic.c b/batteryd/charging/charging_logic.c
+index 087510f..1b88cab 100644
+--- a/batteryd/charging/charging_logic.c
++++ b/batteryd/charging/charging_logic.c
+@@ -359,7 +359,7 @@ void MachineShutdown(const char *reason)
+ 	LSErrorInit(&lserror);
+ 
+ 	bool retVal = LSCallOneReply(GetLunaServiceHandle(),
+-			"luna://com.webos.service.sleep/shutdown/machineOff",
++			"luna://com.palm.sleep/shutdown/machineOff",
+ 			payload, NULL, NULL, NULL, &lserror);
+ 	g_free(payload);
+ 
