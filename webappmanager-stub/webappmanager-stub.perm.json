@@ -1,0 +1,8 @@
+{
+    "com.palm.applicationManager-webappmgr": [
+        "webapplication.management"
+    ],
+    "com.webos.surfacemanager.cardshell": [
+        "webapplication.management"
+    ]
+}

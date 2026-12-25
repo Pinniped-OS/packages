@@ -1,0 +1,12 @@
+{
+    "exeName": "@BINDIR@/webappmanager-stub",
+    "type": "regular",
+    "trustLevel": "oem",
+    "allowedNames": ["com.palm.webappmanager"],
+    "permissions": [
+        {
+            "service": "com.palm.webappmanager",
+            "outbound": ["com.palm.bus"]
+        }
+    ]
+}
