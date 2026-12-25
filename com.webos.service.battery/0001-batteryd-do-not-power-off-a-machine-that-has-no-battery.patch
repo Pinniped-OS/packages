@@ -1,0 +1,67 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] batteryd: do not power off a machine that has no battery
+
+CheckCriticalLevels() powers the machine off when the battery is removed,
+and when it reads at or below the critical percentage three times in a
+row. On a machine with no battery at all, nyx reports "not present" with
+0% and 0mV. The voltage is unknown, so the percentage is trusted, and the
+machine is powered off about a minute after every boot: seen in a virtual
+machine, and the same goes for a board on a bench supply.
+
+skip_battery_check=1 on the kernel command line avoids it, but an image
+cannot know where it will be booted. Act on a removed or flat battery
+only once a battery has been seen, and do not count a reading from a
+battery that is not present towards the critical level.
+
+Upstream-Status: Pending
+---
+diff --git a/batteryd/charging/charging_logic.c b/batteryd/charging/charging_logic.c
+index 0645250..087510f 100644
+--- a/batteryd/charging/charging_logic.c
++++ b/batteryd/charging/charging_logic.c
+@@ -403,18 +403,43 @@ CheckCriticalLevels(const nyx_battery_status_t *state, bool state_valid)
+ {
+     static int critical_samples = 0;
+     static bool implausible_logged = false;
++    static bool battery_seen = false;
++    static bool no_battery_logged = false;
+ 
+     /* Skip checks for people with fake batteries or bare-boards */
+     if (gChargeConfig.skip_battery_check) return false;
+ 
++    if (state_valid && state->present)
++    {
++        battery_seen = true;
++    }
++
++    /*
++     * A machine that has shown no battery since batteryd started has none to
++     * run flat or to lose: a virtual machine, a board on a bench supply, a
++     * desktop. Its readings are 0% and 0mV, which is not a level. Without
++     * this it is powered off about a minute after every boot.
++     */
++    if (!battery_seen)
++    {
++        if (!no_battery_logged && !BatteryIsPresent())
++        {
++            BATTERYDLOG(LOG_WARNING,
++                "No battery found since start: not shutting down for a removed or flat battery");
++            no_battery_logged = true;
++        }
++        critical_samples = 0;
++        return false;
++    }
++
+     if (!BatteryIsPresent())
+     {
+         _JumpToShutdownState("battery removed.");
+         return true;
+     }
+ 
+-    if (!state_valid || gChargeConfig.critical_percent <= 0 ||
+-        ChargerIsCharging())
++    if (!state_valid || !state->present ||
++        gChargeConfig.critical_percent <= 0 || ChargerIsCharging())
+     {
+         critical_samples = 0;
+         return false;

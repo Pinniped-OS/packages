@@ -1,0 +1,114 @@
+name: Publish RPMs
+
+# Builds every package (kernels aside) for Fedora 45 and publishes the
+# binary RPMs to GitHub Packages. GitHub has no RPM registry, so they go to
+# ghcr.io as a container image that holds nothing but a dnf repository in
+# /repo: ghcr.io/pinniped-os/packages:f45, one image per architecture under
+# one tag. The factory mounts the image while it builds and installs from
+# /repo, pinned by digest in its Containerfile. See docs/ci.md.
+#
+# Each run also pushes f45-<date>.<run>, which keeps naming the same RPMs.
+#
+# The RPMs are not signed. The factory trusts them through the pinned digest.
+
+on:
+  push:
+    branches: [main]
+    # A package folder, or what builds them. Docs alone publish nothing.
+    paths:
+      - "*/**"
+      - "!docs/**"
+      - "!.github/**"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/publish.yml"
+      - ".github/scripts/build-*"
+      - ".github/scripts/publish-repo.sh"
+  workflow_dispatch:
+
+permissions: {}
+
+# One publish at a time, in order: a later push waits for the earlier one.
+concurrency:
+  group: publish-rpms
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+    with:
+      packages: ""
+      kernels: false
+      called: true
+
+  publish:
+    name: Publish the repository
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/pinniped-os/packages
+      RELEASE: "45"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: rpms-*
+          path: artifacts
+      # createrepo_c from Fedora, the release the repository is for.
+      - name: Make one repository per architecture
+        run: |
+          docker run --rm -v "${PWD}:/src" -w /src \
+            "registry.fedoraproject.org/fedora:${RELEASE}" bash -c '
+              dnf -y install --setopt=install_weak_deps=False createrepo_c >/dev/null &&
+              bash .github/scripts/publish-repo.sh artifacts out'
+          cat out/packages.txt
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: docker login ghcr.io -u "${ACTOR}" --password-stdin <<< "${TOKEN}"
+      - name: Push the images and the tags
+        env:
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+          SOURCE: https://github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          dated="f${RELEASE}-$(date -u +%Y%m%d).${RUN}"
+          # The default docker driver can't push an image for another
+          # platform. Nothing runs in these images, so no emulation is needed.
+          docker buildx create --use >/dev/null
+          refs=()
+          for arch in x86_64 aarch64; do
+            case "${arch}" in
+              x86_64) platform=linux/amd64 ;;
+              aarch64) platform=linux/arm64 ;;
+            esac
+            printf 'FROM scratch\nCOPY repo /repo\n' > "out/${arch}/Containerfile"
+            docker buildx build --platform "${platform}" --provenance=false --sbom=false \
+              --label "org.opencontainers.image.source=${SOURCE}" \
+              --label "org.opencontainers.image.revision=${SHA}" \
+              --label "org.opencontainers.image.description=Pinniped OS RPMs for Fedora ${RELEASE} (${arch}), as a dnf repository in /repo" \
+              --label "org.opencontainers.image.licenses=MIT" \
+              --output "type=image,name=${IMAGE}:${dated}-${arch},push=true" \
+              --file "out/${arch}/Containerfile" "out/${arch}"
+            refs+=("${IMAGE}:${dated}-${arch}")
+          done
+          docker buildx imagetools create -t "${IMAGE}:${dated}" -t "${IMAGE}:f${RELEASE}" "${refs[@]}"
+          digest="$(docker buildx imagetools inspect "${IMAGE}:${dated}" --format '{{json .Manifest}}' | jq -r .digest)"
+          {
+            echo "Published \`${IMAGE}:f${RELEASE}\` and \`${IMAGE}:${dated}\`"
+            echo
+            echo "Digest: \`${digest}\`"
+            echo
+            echo '```'
+            cat out/packages.txt
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"

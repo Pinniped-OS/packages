@@ -59,7 +59,28 @@ if [[ -n "${PINNIPED_LOCAL_REPO:-}" ]]; then
 fi
 
 echo "::group::Fetch sources and build the source RPM"
-spectool --get-files --directory "${src}" "${spec}"
+# spectool reports a failed download and still exits 0, and the hosts do
+# refuse now and then (a 503 from raw.githubusercontent.com). Fetch until
+# every remote source is there; spectool skips what it already has.
+missing_sources() {
+    local url
+    while read -r _ url; do
+        [[ "${url}" == *://* ]] || continue
+        url="${url##*/}"
+        [[ -s "${src}/${url##*#}" ]] || return 0
+    done < <(spectool --list-files "${spec}")
+    return 1
+}
+for attempt in 1 2 3 4; do
+    spectool --get-files --directory "${src}" "${spec}" || true
+    missing_sources || break
+    if (( attempt == 4 )); then
+        echo "::error file=${spec}::could not download every source"
+        exit 1
+    fi
+    echo "A source did not download; trying again in $(( attempt * 20 )) s"
+    sleep $(( attempt * 20 ))
+done
 rpmbuild -bs "${defines[@]}" "${spec}"
 srpms=("${top}"/SRPMS/*.src.rpm)
 if (( ${#srpms[@]} != 1 )); then

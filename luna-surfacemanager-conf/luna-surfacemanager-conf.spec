@@ -16,7 +16,7 @@
 
 Name:           luna-surfacemanager-conf
 Version:        1.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Configuration and systemd units for Luna Surface Manager
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/meta-webos-ports
@@ -63,6 +63,9 @@ install -Dpm 0644 %{SOURCE3} %{buildroot}%{_sysusersdir}/luna-surfacemanager-con
 %{_unitdir}/surface-manager-daemon.service
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0-2
+- Document WEBOS_COMPOSITOR_ALPHA_BUFFER in surface-manager.env
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 1.0-1
 - Package the Luna Surface Manager systemd units and environment file from
   meta-webos-ports

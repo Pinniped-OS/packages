@@ -185,15 +185,19 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`libwebosi18n`](libwebosi18n/) | `libwebosi18n`: localization for webOS components in C and C++ |
 | [`luna-init`](luna-init/) | Default locale, region, timezone and preference files in `/etc/palm` and `/usr/palm` |
 | [`luna-sysservice`](luna-sysservice/) | `com.webos.service.systemservice`: system preferences, locale, time and timezone |
-| [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state |
+| [`com.webos.service.battery`](com.webos.service.battery/) | `com.webos.service.battery` (batteryd): battery and charger state. It powers the machine off when the battery is flat or removed, but leaves a machine alone that has shown no battery since start |
 | [`sleepd`](sleepd/) | `com.palm.sleep`, `com.webos.service.power` and `com.webos.service.alarm`: suspend, alarms and shutdown |
+| [`nyx-modules`](nyx-modules/) | The Nyx modules libnyx loads for sleepd, batteryd and the display manager, in `/usr/lib64/nyx/modules`: system, battery, charger, OS and device information, display, keys, touch panel, LEDs, camera flash, haptics, light sensor and USB mass storage mode. Each finds its device at run time. `nyx-modules-tests` has three test programs |
+| [`nyx-conf`](nyx-conf/) | `/etc/nyx.conf`, the device paths the Nyx modules read; every value is empty, so the modules look for their devices themselves |
 | [`db8`](db8/) | db8, the webOS JSON database (`com.palm.db`, `com.palm.tempdb`, `com.webos.mediadb`), on LevelDB; `db8.service` is not enabled by default |
 | [`configd`](configd/) | `configd`, the `com.webos.service.config` service the compositor reads its output geometry from, with `libconfigd` |
 | [`configd-data`](configd-data/) | The layer list and empty base layer that `configd` serves |
 | [`settingsservice`](settingsservice/) | `SettingsService`, the `com.webos.settingsservice` service for system settings such as the locale. Needs `db8` |
 | [`settingsservice-conf`](settingsservice-conf/) | The default settings and setting descriptions `SettingsService` loads, with LuneOS's list of public keys |
 | [`configurator`](configurator/) | `com.palm.configurator`, which loads the db8 kinds and permissions in `/etc/palm`; `configurator-db8.service` runs it at boot and is not enabled by default |
-| [`luna-appmanager`](luna-appmanager/) | The webOS application manager and the boot manager the shell waits for |
+| [`luna-appmanager`](luna-appmanager/) | LuneOS's application manager (`com.palm.applicationManager`) and the boot manager the shell waits for |
+| [`sam`](sam/) | SAM, `com.webos.service.applicationManager`: the installed applications and launch points the shell's launcher lists, and application launch; `sam.service` is not enabled by default |
+| [`webappmanager-stub`](webappmanager-stub/) | A stand-in that registers `com.palm.webappmanager`, so the boot manager leaves its startup state without the web app manager. It runs no web apps; `webappmanager-stub.service` is not enabled by default |
 | [`luna-authmanager`](luna-authmanager/) | `com.palm.systemmanager` and `com.webos.service.auth`: the device lock, passcode and EAS policy, with the security policy db8 kinds; `luna-authmanager.service` is not enabled by default |
 | [`luna-displaymanager`](luna-displaymanager/) | `com.palm.display`, `com.palm.ambientLightSensor` and `com.palm.SuspendBlocker`: display states, backlight and suspend blocking, with `/etc/palm/luna.conf`; `luna-displaymanager.service` is not enabled by default |
 | [`luna-sysmgr-conf`](luna-sysmgr-conf/) | `/etc/palm/luna-platform.conf` and the other platform settings: marks the system as a device, not a desktop, with generic display and hardware defaults |
@@ -203,7 +207,17 @@ The shell needs no unit of its own. `surface-manager.service` from
 import. An image enables `ls-hubd.service`, `surface-manager.service` and
 `luna-appmanager.service`. The shell and the compositor's QML need the
 `qml-webos-*` modules (#79). The boot manager stays in its startup state
-until the web app manager (#86) is on the bus.
+until `com.palm.webappmanager` is on the bus. The web app manager itself
+(WAM, on LuneOS's patched Chromium) is not packaged, so an image enables
+`webappmanager-stub.service` instead, and `sam.service` for the launcher.
+Web apps then don't run; QML and native apps do.
+
+The compositor asks for an output with an alpha channel, for video planes
+under the graphics. A display that only takes XRGB8888 (virtio-gpu in a
+VM, simpledrm, some panels) refuses those frames and stays blank. Setting
+`WEBOS_COMPOSITOR_ALPHA_BUFFER=0` for `surface-manager-daemon.service`
+makes the output opaque; `/etc/surface-manager.d/surface-manager.env` has
+the line, commented out.
 
 The system services above ship systemd units that no preset enables. An
 image that runs the shell enables `luna-sysservice.service`,
@@ -211,8 +225,8 @@ image that runs the shell enables `luna-sysservice.service`,
 and `configurator-db8.service` for the shell's db8 kinds. For the lock
 screen and the brightness menu it also enables `luna-authmanager.service`
 and `luna-displaymanager.service`. batteryd, sleepd and the display manager
-talk to the hardware through nyx-lib's modules, which a device package
-provides. The image also installs `luna-sysmgr-conf`, which nothing
+talk to the hardware through nyx-lib's modules, so the image installs
+`nyx-modules` too; without it sleepd aborts at start. The image also installs `luna-sysmgr-conf`, which nothing
 requires: its `[Hardware] Type=device` makes the display manager blank,
 lock and suspend on idle. Without it the display manager runs in desktop
 mode and does none of those. Per-device settings such as DPI, grid unit
@@ -293,8 +307,9 @@ that changed:
 
 CI also builds the binary RPMs of each changed package, installs them and
 lints them; see [docs/ci.md](docs/ci.md). Kernels are built only on request.
-Where the RPMs get published (COPR, or a repository of our own) is still open
-in #1.
+From `main`, the `Publish RPMs` workflow publishes them as a dnf repository in
+the `ghcr.io/pinniped-os/packages` image, which the factory installs from;
+see [docs/ci.md](docs/ci.md#publishing).
 
 CI also tests the kernel config checker against passing and failing fixtures,
 and generates and checks the final configuration of each changed `linux-*`

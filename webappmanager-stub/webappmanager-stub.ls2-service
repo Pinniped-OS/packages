@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=com.palm.webappmanager
+Exec=@BINDIR@/webappmanager-stub
+Type=static

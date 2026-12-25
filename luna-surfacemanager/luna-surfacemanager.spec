@@ -51,12 +51,15 @@
 
 Name:           luna-surfacemanager
 Version:        2.0.0^%{snapdate}git%{shortcommit}
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        The core of the Luna Surface Manager, the webOS compositor
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/luna-surfacemanager
 Source0:        %{url}/archive/%{commit}/%{name}-%{commit}.tar.gz
 Patch:          0001-weboscompositor-find-the-webOS-protocol-XML-under-the-prefix.patch
+# An opaque output for displays that refuse ARGB8888 on their primary plane.
+# Found on virtio-gpu, where the screen stayed blank (factory#101).
+Patch:          0002-base-let-WEBOS_COMPOSITOR_ALPHA_BUFFER-0-give-an-opaque-output.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  luna-service2-rpm-macros
@@ -210,6 +213,10 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 %{_qt6_archdatadir}/mkspecs/modules/qt_lib_weboscompositorextension_private.pri
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-4
+- Let WEBOS_COMPOSITOR_ALPHA_BUFFER=0 turn off the output window's alpha
+  buffer, for displays that only scan out XRGB8888
+
 * Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-3
 - Rebuild for Fedora's Qt 6.12.1
 - Drop the patch that built against Qt 6.11; upstream already targets 6.12

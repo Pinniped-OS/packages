@@ -1,0 +1,12 @@
+[Unit]
+Description=Stand-in for the webOS web app manager (com.palm.webappmanager)
+Requires=ls-hubd.service
+After=ls-hubd.service
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/webappmanager-stub
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
