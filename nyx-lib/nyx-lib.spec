@@ -8,13 +8,14 @@
 #
 # libnyx is no use without modules. It loads them by absolute path from
 # %%{_libdir}/nyx/modules, which this package owns but leaves empty. The
-# modules (nyx-modules, or nyx-modules-hybris on Halium devices) are not
-# packaged yet. meta-webos-ports pulls them in from an image packagegroup,
-# not from this recipe, and this spec does the same: no Requires.
+# modules are the nyx-modules package (nyx-modules-hybris, for Halium
+# devices, is not packaged). meta-webos-ports pulls them in from an image
+# packagegroup, not from this recipe, and this spec does the same: no
+# Requires.
 
-%global commit 5240410b0f900af95a68b6f10202b9f07800e061
-%global sha256 a01d230bf5b6291481d3bec431cd0e940af75a6487651eda035daa7e67b71448
-%global snapdate 20260922
+%global commit d69e7cc6cd032820a16a6bc66d95e4aae225bc64
+%global sha256 9d604b8e4dcc5622ac3f7ed81d59eaae7eb0a84b688665f94532e056949741c6
+%global snapdate 20261225
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           nyx-lib
@@ -90,5 +91,9 @@ install -Dpm0644 files/systemd/nyx.target %{buildroot}%{_unitdir}/nyx.target
 %{_libdir}/pkgconfig/nyx.pc
 
 %changelog
+* Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 7.3.0^20261225gitd69e7cc-1
+- Update to the commit meta-webos-ports builds now, which nyx-modules'
+  touch panel module needs
+
 * Mon Dec 07 2026 Pinniped OS <noreply@pinniped-os.invalid> - 7.3.0^20260922git5240410-1
 - Package nyx-lib 7.3.0 from the webOS-ports fork at 5240410
