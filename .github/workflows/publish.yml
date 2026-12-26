@@ -85,20 +85,21 @@ jobs:
           # The default docker driver can't push an image for another
           # platform. Nothing runs in these images, so no emulation is needed.
           docker buildx create --use >/dev/null
+          # Outside out/, which the container above made as root.
+          printf 'FROM scratch\nCOPY repo /repo\n' > "${RUNNER_TEMP}/Containerfile"
           refs=()
           for arch in x86_64 aarch64; do
             case "${arch}" in
               x86_64) platform=linux/amd64 ;;
               aarch64) platform=linux/arm64 ;;
             esac
-            printf 'FROM scratch\nCOPY repo /repo\n' > "out/${arch}/Containerfile"
             docker buildx build --platform "${platform}" --provenance=false --sbom=false \
               --label "org.opencontainers.image.source=${SOURCE}" \
               --label "org.opencontainers.image.revision=${SHA}" \
               --label "org.opencontainers.image.description=Pinniped OS RPMs for Fedora ${RELEASE} (${arch}), as a dnf repository in /repo" \
               --label "org.opencontainers.image.licenses=MIT" \
               --output "type=image,name=${IMAGE}:${dated}-${arch},push=true" \
-              --file "out/${arch}/Containerfile" "out/${arch}"
+              --file "${RUNNER_TEMP}/Containerfile" "out/${arch}"
             refs+=("${IMAGE}:${dated}-${arch}")
           done
           docker buildx imagetools create -t "${IMAGE}:${dated}" -t "${IMAGE}:f${RELEASE}" "${refs[@]}"
