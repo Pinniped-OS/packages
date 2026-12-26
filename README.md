@@ -200,7 +200,8 @@ LuneOS's meta-webos-ports (branch wrynose) builds.
 | [`webappmanager-stub`](webappmanager-stub/) | A stand-in that registers `com.palm.webappmanager`, so the boot manager leaves its startup state without the web app manager. It runs no web apps; `webappmanager-stub.service` is not enabled by default |
 | [`luna-authmanager`](luna-authmanager/) | `com.palm.systemmanager` and `com.webos.service.auth`: the device lock, passcode and EAS policy, with the security policy db8 kinds; `luna-authmanager.service` is not enabled by default |
 | [`luna-displaymanager`](luna-displaymanager/) | `com.palm.display`, `com.palm.ambientLightSensor` and `com.palm.SuspendBlocker`: display states, backlight and suspend blocking, with `/etc/palm/luna.conf`; `luna-displaymanager.service` is not enabled by default |
-| [`luna-sysmgr-conf`](luna-sysmgr-conf/) | `/etc/palm/luna-platform.conf` and the other platform settings: marks the system as a device, not a desktop, with generic display and hardware defaults |
+| [`luna-sysmgr-conf`](luna-sysmgr-conf/) | `/etc/palm/luna-platform.conf` and the other platform settings: marks the system as a device, not a desktop, with generic display and hardware defaults. Also `/etc/palm/schemas/localization.schema`, which `libLunaSysMgrCommon` needs to load translated strings |
+| [`webos-telephonyd`](webos-telephonyd/) | `webos-telephonyd`, the `com.palm.telephony`, `com.webos.service.telephony` and `com.palm.wan` services: SIM, network, signal and mobile data state for the shell, from oFono and ConnMan. `webos-telephonyd.service` is not enabled by default |
 
 The shell needs no unit of its own. `surface-manager.service` from
 `luna-surfacemanager-conf` starts the compositor, which loads the shell's

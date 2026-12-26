@@ -79,6 +79,8 @@ jobs:
         run: python3 -B -m unittest discover -s .github/tests/bump -p 'test_*.py' -v
       - name: Test the carried-patch export and check
         run: python3 -B -m unittest discover -s .github/tests/patches -p 'test_*.py' -v
+      - name: Test the Qt rebuild bump
+        run: python3 -B -m unittest discover -s .github/tests/qt -p 'test_*.py' -v
 
   check:
     name: rpmlint and source RPM
