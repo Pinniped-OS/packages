@@ -156,6 +156,30 @@ gh workflow run build.yml --ref <branch> -f packages=linux-sdm845 -f kernels=tru
 
 The merge queue never builds kernels.
 
+## When Fedora updates Qt
+
+`qtwayland-webos`, `luna-surfacemanager`, `luneos-components`,
+`qml-webos-components` and `qml-webos-framework` use private Qt API, so each
+requires the exact Qt version it was built against. `qtwayland-webos` also
+carries four private headers from that qtbase tag. When Fedora 45 moves to a
+new Qt, the Caspian image can't install them until they are rebuilt.
+
+`Rebuild for Fedora's Qt` (`qt-rebuild.yml`) runs every day. It asks Fedora 45
+for the version of `qt6-qtbase`, `qt6-qtwayland` and `qt6-qtdeclarative` and
+compares it with `qtegl_version` in `qtwayland-webos.spec`. When Fedora is
+ahead, `bump-qt.py` moves `qtegl_version` and the four header sums to the new
+tag, bumps Release in every spec that pins Qt, and the workflow opens a pull
+request. While the three Fedora packages disagree, it waits.
+
+That pull request's `Build RPMs` run is the test. If it fails, a private API
+changed and the package needs a patch first. After it merges, `Publish RPMs`
+publishes the rebuilt packages, and the factory's digest pin for the packages
+image moves to them.
+
+Like the kernel bump, it needs the `KERNEL_BUMP_TOKEN` secret to open the pull
+request and start its CI. To run it by hand: Actions, `Rebuild for Fedora's
+Qt`, `Run workflow`.
+
 ## Cancelled runs
 
 A new push cancels the run for the older commit, which saves runner time.
