@@ -1,0 +1,52 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] db: trust system files owned by the database's own user
+
+The bus "load" method only reads a system configuration file
+(/etc/palm/defaultSettings.json, for one) when the file and every
+directory on its path belong to root and nobody else can write them. The
+method reads the file as the database's user, and that rule assumes the
+user is root.
+
+Under droidc on Android the whole guest runs as one unprivileged user,
+which also owns every file of the image. The database runs as that user,
+so no system file is root's, every load is refused, and SettingsService,
+which loads its defaults this way at start, exits each time it is
+started.
+
+Trust the user the database runs as, as well as root. A file that user
+owns is no more than the user could put in the database directly, and
+for a database that runs as root nothing changes.
+---
+--- a/inc/db/MojDb.h
++++ b/inc/db/MojDb.h
+@@ -101,8 +101,9 @@
+ 	// symbolic link or "."/".." in it, and name a regular file, either below
+ 	// one of the backup temp directories (DefaultLoadDirs unless set) or below
+ 	// one of the system configuration directories (SystemLoadDirs unless set).
+-	// A system file and every directory on its path must be owned by root
+-	// and writable by nobody else, and the file readable by everyone.
++	// A system file and every directory on its path must be owned by root or
++	// by the user this database runs as, and writable by nobody else, and the
++	// file readable by everyone.
+ 	MojErr loadChecked(const MojString& path, MojUInt32& countOut, MojUInt32 flags = MojDbFlagNone, MojDbReqRef req = MojDbReq());
+ 	static const MojChar* const DefaultLoadDirs[];
+ 	static const MojSize DefaultLoadDirCount;
+--- a/src/db/MojDb.cpp
++++ b/src/db/MojDb.cpp
+@@ -16,6 +16,7 @@
+ 
+ 
+ #include <unicode/uloc.h>
++#include <unistd.h>
+ 
+ #include "db/MojDb.h"
+ #include "db/MojDbQuery.h"
+@@ -66,7 +67,7 @@
+   m_loadDirCount(DefaultLoadDirCount),
+   m_systemLoadDirs(SystemLoadDirs),
+   m_systemLoadDirCount(SystemLoadDirCount),
+-  m_systemLoadOwner(0),
++  m_systemLoadOwner(::geteuid()),
+   m_isOpen(false),
+   m_enableRootKind(true),
+ #ifdef LMDB_ENGINE_SUPPORT
