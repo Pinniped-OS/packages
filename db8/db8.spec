@@ -64,7 +64,7 @@
 
 Name:           db8
 Version:        3.2.0^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The webOS JSON database service
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/db8
@@ -78,6 +78,9 @@ Source6:        db8-pre-config.service
 Source7:        db8-maindb.sh
 Source8:        db8.conf
 Patch:          0001-mediadb-keep-the-media-database-under-var-db.patch
+# Under droidc the database runs as the guest's one unprivileged user, which
+# owns the image's files too: trust that user's system files as root's.
+Patch:          0002-db-trust-system-files-owned-by-the-database-s-own-user.patch
 
 BuildRequires:  boost-devel
 BuildRequires:  cmake
@@ -258,6 +261,10 @@ export GTEST_FILTER=-SystemLoadSuite.refusesOtherOwners
 %{_libdir}/pkgconfig/mojodb.pc
 
 %changelog
+* Sun Dec 27 2026 Pinniped OS <noreply@pinniped-os.invalid> - 3.2.0^20261101git2c062bb-2
+- Load system configuration files owned by the user the database runs as,
+  so SettingsService starts where the services are not root (droidc)
+
 * Fri Dec 11 2026 Pinniped OS <noreply@pinniped-os.invalid> - 3.2.0^20261101git2c062bb-1
 - Package db8 from the webOS-ports fork at 2c062bb, on Fedora's leveldb with
   leveldb-tl's headers bundled, and the media database under /var/db
