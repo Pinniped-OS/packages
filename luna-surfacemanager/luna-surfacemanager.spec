@@ -51,7 +51,7 @@
 
 Name:           luna-surfacemanager
 Version:        2.0.0^%{snapdate}git%{shortcommit}
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        The core of the Luna Surface Manager, the webOS compositor
 License:        Apache-2.0
 URL:            https://github.com/webOS-ports/luna-surfacemanager
@@ -60,6 +60,9 @@ Patch:          0001-weboscompositor-find-the-webOS-protocol-XML-under-the-prefi
 # An opaque output for displays that refuse ARGB8888 on their primary plane.
 # Found on virtio-gpu, where the screen stayed blank (factory#101).
 Patch:          0002-base-let-WEBOS_COMPOSITOR_ALPHA_BUFFER-0-give-an-opaque-output.patch
+# Nested in another compositor (Caspian under droidc, in Selkie), follow the
+# size the host gives the window.
+Patch:          0003-weboscompositor-follow-the-host-compositor-s-window-size.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  luna-service2-rpm-macros
@@ -213,6 +216,10 @@ test "$(ls %{buildroot})" = "$(printf 'etc\nusr')"
 %{_qt6_archdatadir}/mkspecs/modules/qt_lib_weboscompositorextension_private.pri
 
 %changelog
+* Sun Dec 27 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-5
+- Follow the host compositor's window size when the compositor runs nested
+  on Qt's wayland platform (Caspian under droidc)
+
 * Fri Dec 25 2026 Pinniped OS <noreply@pinniped-os.invalid> - 2.0.0^20261124git57fc6e4-4
 - Let WEBOS_COMPOSITOR_ALPHA_BUFFER=0 turn off the output window's alpha
   buffer, for displays that only scan out XRGB8888

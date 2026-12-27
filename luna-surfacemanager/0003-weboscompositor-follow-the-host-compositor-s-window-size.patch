@@ -1,0 +1,76 @@
+From: Pinniped OS <noreply@pinniped-os.invalid>
+Subject: [PATCH] weboscompositor: follow the host compositor's window size
+
+The compositor's output geometry comes from its configuration: the
+geometry string in WEBOS_COMPOSITOR_GEOMETRY at start, and configd's
+compositorGeometry after that. That suits a display the compositor owns.
+
+Run as a window of another compositor (Qt's wayland platform, which is
+how Caspian runs in Selkie on Android), the host decides the window's
+size and changes it whenever the phone turns or the window is resized.
+The output then kept the geometry it started with: the shell stayed
+1080x2340 in the corner of a 2340x1080 window.
+
+On Qt's wayland platform, take a resize of the compositor window as the
+output's new geometry, through the same path a configuration change
+takes. Nothing changes on eglfs, where a window is never resized by
+anyone else.
+
+Upstream-Status: Pending
+---
+diff --git a/modules/weboscompositor/weboscompositorwindow.cpp b/modules/weboscompositor/weboscompositorwindow.cpp
+index 9c19423..701f7d8 100644
+--- a/modules/weboscompositor/weboscompositorwindow.cpp
++++ b/modules/weboscompositor/weboscompositorwindow.cpp
+@@ -26,6 +26,7 @@
+ #include <QDebug>
+ #include <QStringList>
+ #include <QUrlQuery>
++#include <QResizeEvent>
+ 
+ #include <qpa/qplatformscreen.h>
+ 
+@@ -837,6 +838,31 @@ void WebOSCompositorWindow::setPositionInCluster(QPoint position)
+     }
+ }
+ 
++void WebOSCompositorWindow::resizeEvent(QResizeEvent *e)
++{
++    QQuickView::resizeEvent(e);
++
++    // As a window of another compositor (Qt's wayland platform), this one
++    // is sized by its host, which may size it again at any time: a phone
++    // that turns, a window that is dragged. The output is that window, so
++    // it follows. On a display of its own the output's geometry comes from
++    // the configuration alone, as before.
++    if (!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
++        return;
++
++    // The geometry string describes the output before its rotation, which
++    // is what the window is.
++    const QSize size = e->size();
++    if (size.isEmpty() || size == m_baseGeometry.size())
++        return;
++
++    QString config = QString::asprintf("%dx%d%+d%+dr%ds%.3f",
++        size.width(), size.height(), m_baseGeometry.x(), m_baseGeometry.y(),
++        m_outputRotation, m_outputRatio);
++    qInfo() << "OutputGeometry:" << this << "resized by the host compositor to" << size << "using" << config;
++    setGeometryConfig(config);
++}
++
+ void WebOSCompositorWindow::setGeometryConfig(QString &config)
+ {
+     if (config != m_geometryConfig) {
+diff --git a/modules/weboscompositor/weboscompositorwindow.h b/modules/weboscompositor/weboscompositorwindow.h
+index f99123c..f2946d6 100644
+--- a/modules/weboscompositor/weboscompositorwindow.h
++++ b/modules/weboscompositor/weboscompositorwindow.h
+@@ -168,6 +168,7 @@ private:
+ 
+ protected:
+     virtual bool event(QEvent *) override;
++    void resizeEvent(QResizeEvent *) override;
+     bool m_hasPageFlipNotifier = false;
+     QString m_displayName;
+ 
