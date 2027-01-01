@@ -1,0 +1,4015 @@
+diff --git a/wayland/.gitignore b/wayland/.gitignore
+new file mode 100644
+index 0000000..a6ad1b2
+--- /dev/null
++++ b/wayland/.gitignore
+@@ -0,0 +1,2 @@
++out/
++fonts/
+diff --git a/wayland/Makefile b/wayland/Makefile
+new file mode 100644
+index 0000000..9454409
+--- /dev/null
++++ b/wayland/Makefile
+@@ -0,0 +1,87 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# NugDesk for Wayland: run from wayland/ in a Nugget Linux source tree.
++#   make LOGO=file.pbm	(the About box's picture, 64x64: a distribution's own)
++#   make FONTS=dir	(dir: font_6x11.c from the kernel, X6x13.c from Microwindows)
++CC	?= cc
++CFLAGS	?= -O2 -g
++STD	= -std=gnu17		# (the C these are written in)
++PYTHON	?= python3
++PKGS	= wayland-client xkbcommon
++WP	:= $(shell pkg-config --variable=pkgdatadir wayland-protocols)
++U	= ../userland
++O	= out
++FONTS	?= fonts
++
++# compat.c's calls, which the linker sends there
++WRAPS	= open access stat lstat unlink rmdir mkdir rename execv execl opendir readdir fopen poll select ioctl
++WRAP	= $(foreach f,$(WRAPS),-Wl,--wrap=$(f))
++
++# A 68030 Mac's color desktop, on this machine
++DEFS	= -DMACPLUS -DSE30 -DCOLOR8 -DNUGWL
++# (the sources are of a Mac's C: signed chars; and no fortified open() and
++# friends, which the linker's --wrap would miss)
++OLD	= -fsigned-char -fno-strict-aliasing -U_FORTIFY_SOURCE -fno-lto -w
++PROTO	= viewporter fractional-scale-v1 xdg-shell wlr-layer-shell-unstable-v1 \
++	  wlr-foreign-toplevel-management-unstable-v1
++
++all: $(O)/nugdesk-wayland $(O)/nugdesk $(O)/nugdesk-sound apps
++
++$(O)/stamp:
++	mkdir -p $(O)/asm ../desktop/microwindows/src/nanox
++	sed -n '/^+++ b\/arch\/m68k\/include\/asm\/macplus_cursor.h/,/^diff --git/p' \
++	  ../patches/linux-*-macplus.patch | sed -n 's/^+//p' | sed 1d > $(O)/asm/macplus_cursor.h
++	cp $(O)/asm/macplus_cursor.h $(O)/
++	sh fonts.sh $(FONTS) $(O)
++	$(PYTHON) ../desktop/mkwmicons.py
++	if [ -n "$(LOGO)" ]; then $(PYTHON) mklogo.py "$(LOGO)" $(O)/aboutlogo.h; fi
++	touch $@
++
++$(O)/viewporter.xml: $(WP)/stable/viewporter/viewporter.xml | $(O)/stamp ; cp $< $@
++$(O)/xdg-shell.xml: $(WP)/stable/xdg-shell/xdg-shell.xml | $(O)/stamp ; cp $< $@
++$(O)/fractional-scale-v1.xml: $(WP)/staging/fractional-scale/fractional-scale-v1.xml | $(O)/stamp ; cp $< $@
++$(O)/wlr-%.xml: protocols/wlr-%.xml | $(O)/stamp ; cp $< $@
++$(O)/%-client-protocol.h: $(O)/%.xml ; wayland-scanner client-header $< $@
++$(O)/%-protocol.c: $(O)/%.xml ; wayland-scanner private-code $< $@
++
++$(O)/nugdesk-wayland: display.c nwl.h $(PROTO:%=$(O)/%-client-protocol.h) $(PROTO:%=$(O)/%-protocol.c)
++	$(CC) $(CFLAGS) $(STD) -Wall -Wextra -I$(O) -o $@ display.c $(PROTO:%=$(O)/%-protocol.c) \
++	  $$(pkg-config --cflags --libs $(PKGS)) $(LDFLAGS)
++
++$(O)/compat.o: compat.c nwl.h nugwl.h | $(O)/stamp
++	$(CC) $(CFLAGS) $(STD) -Wall -Wextra -U_FORTIFY_SOURCE -fno-lto -c -o $@ compat.c
++
++$(O)/nugdesk-sound: sound.c nwl.h | $(O)/stamp
++	$(CC) $(CFLAGS) $(STD) -Wall -Wextra -o $@ sound.c $$(pkg-config --cflags --libs libpulse-simple) $(LDFLAGS)
++
++$(O)/nugwl.o: nugwl.c nugwl.h | $(O)/stamp
++	$(CC) $(CFLAGS) $(STD) -Wall -Wextra -U_FORTIFY_SOURCE -fno-lto -c -o $@ nugwl.c
++
++$(O)/nugdesk: $(U)/nugdesk.c $(U)/nugnet.inc $(O)/compat.o $(O)/nugwl.o | $(O)/stamp
++	$(CC) $(CFLAGS) $(STD) $(OLD) $(DEFS) -I$(O) -I. -I../desktop -o $@ $(U)/nugdesk.c $(O)/compat.o $(O)/nugwl.o $(WRAP) $(LDFLAGS)
++
++include apps.mk
++
++PREFIX	?= /usr
++LIBEXEC	= $(DESTDIR)$(PREFIX)/libexec/nugdesk
++SHARE	= $(DESTDIR)$(PREFIX)/share
++INST	= install -p
++S	= session
++THEME	= $(SHARE)/themes/NugDesk/openbox-3
++
++install: all
++	$(INST) -d $(LIBEXEC)/apps $(SHARE)/nugdesk/labwc $(SHARE)/nugdesk/wallpapers \
++	  $(SHARE)/wayland-sessions $(SHARE)/xdg-desktop-portal $(THEME) \
++	  $(DESTDIR)$(PREFIX)/lib/systemd/user
++	$(INST) -m755 $(O)/nugdesk-wayland $(O)/nugdesk $(O)/nugdesk-sound $(S)/nugdesk-session \
++	  $(S)/nugdesk-shell $(S)/nugdesk-system $(LIBEXEC)
++	$(INST) -m755 $(filter-out %/Chuck-a-Puck,$(APPS:%=$(O)/apps/%)) $(LIBEXEC)/apps
++	$(INST) -m755 $(O)/apps/Chuck-a-Puck "$(LIBEXEC)/apps/Chuck-a Puck"
++	$(INST) -m644 $(S)/labwc/rc.xml $(SHARE)/nugdesk/labwc
++	$(INST) -m644 $(S)/nugdesk.desktop $(SHARE)/wayland-sessions
++	$(INST) -m644 $(S)/nugdesk-portals.conf $(SHARE)/xdg-desktop-portal
++	$(INST) -m644 $(S)/nugdesk-session.target $(DESTDIR)$(PREFIX)/lib/systemd/user
++	$(INST) -m644 $(S)/theme/* $(THEME)
++
++clean:
++	rm -rf $(O)
++.PHONY: all install clean
+diff --git a/wayland/NOTES.md b/wayland/NOTES.md
+new file mode 100644
+index 0000000..d611f44
+--- /dev/null
++++ b/wayland/NOTES.md
+@@ -0,0 +1,48 @@
++# NugDesk on Wayland
++
++NugDesk, a Linux PC's or an ARM board's desktop: the 68030 Macs' color
++desktop (`userland/nugdesk.c`, `-DMACPLUS -DSE30 -DCOLOR8`), nearly as it is,
++in a Wayland session. `NUGWL` marks what's different.
++
++## How
++
++The Mac's hardware is stood in for, and NugDesk and its apps run on that.
++
++- `display.c` (`nugdesk-wayland`) is the Wayland client. NugDesk draws 8-bit
++  pixels into what it takes for `/dev/fb0`, a file both have mapped; the
++  display shows them, each as a whole number of the screen's. Two layer-shell
++  surfaces: the desktop behind every window, and another in front for the
++  menu bar, open menus, and NugDesk's own windows while one of them is the
++  one in use. The pointer and keys go back as a PS/2 mouse's and evdev's.
++- `compat.c` is linked into NugDesk and each app with the linker's `--wrap`:
++  `open("/dev/...")` and the ioctls of a Mac's devices answered, the places
++  NugDesk keeps its files in made the user's, and names longer than its 31
++  characters given short ones it can hold. A device that isn't stood in for
++  is refused: this machine's own is never touched.
++- `nugwl.c` is what NugDesk asks of Linux: the programs there are (desktop
++  entries), the time, the network, About's lines.
++- `sound.c` plays `/dev/pcm` and `/dev/sound`, through PulseAudio's or
++  PipeWire's server.
++- `session/` is the session: labwc's settings and theme, what starts it, and
++  `nugdesk-system`, a script for the rest (restart, volume, nmtui ...).
++
++## Needs
++
++A wlroots-style compositor (wlr-layer-shell, wlr-foreign-toplevel-management,
++viewporter); `session/` has labwc's. To build: wayland-client,
++wayland-protocols, wayland-scanner, xkbcommon, libpulse-simple, python3, and
++the fonts `fonts.sh` names, in `fonts/`. `make`, `make install DESTDIR=...`.
++
++`NUGDESK_SCRIPT` works, for tests. `NUGDESK_SCALE` and `NUGDESK_SIZE=WxH` set
++what's otherwise told from the screen; `NUGDESK_BARE=1` leaves systemd alone.
++
++## Not here
++
++- OS-EX, FrogSurf, Legend of Moof, Great Borrow Car 6 and DOOM: art that
++  isn't ours to pass on.
++- Super Action Guy, GB Emu and Time Guy 3D: they draw 32 bits at a time,
++  big-endian. The rest of the SDK's apps are right either way round
++  (`nug_bits_bytes` in `nugapp.c`, `WORD_LOW` in `blit`).
++- Floppies, the installer, the processor's menu: a Mac's.
++- More than one screen; disks plugged in; text copied between NugDesk's
++  windows and the others'.
+diff --git a/wayland/apps.mk b/wayland/apps.mk
+new file mode 100644
+index 0000000..d86b04e
+--- /dev/null
++++ b/wayland/apps.mk
+@@ -0,0 +1,30 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# The apps and games (userland/nugapp), each with the SDK in it and the
++# trailer that tells NugDesk it's an app. Not here: those whose drawing is
++# big-endian (Super Action Guy, GB Emu, Time Guy 3D), and those with art
++# that isn't free to pass on (README.md's Credits).
++N	= $(U)/nugapp
++APPS	= Calculator NugIRC NugMUD Scribble Bricks Bubbles Facets Landmine \
++	  LisaQuest Chuck-a-Puck Doubles Solitaire
++
++apps: $(APPS:%=$(O)/apps/%)
++
++$(O)/apps/Calculator: $(N)/calculator.c
++$(O)/apps/NugIRC: $(N)/nugirc.c
++$(O)/apps/NugMUD: $(N)/nugmud.c
++$(O)/apps/Scribble: $(N)/scribble.c
++$(O)/apps/Bricks: $(N)/bricks.c
++$(O)/apps/Bubbles: $(N)/bubbles.c
++$(O)/apps/Facets: $(N)/facets.c
++$(O)/apps/Landmine: $(N)/landmine.c
++$(O)/apps/LisaQuest: $(N)/lisaquest.c
++$(O)/apps/Chuck-a-Puck: $(N)/chuckapuck.c $(N)/puckspan_c.c
++$(O)/apps/Doubles: $(N)/doubles.c $(N)/rowblit_c.c
++$(O)/apps/Solitaire: $(N)/solitaire.c $(N)/rowblit_c.c
++
++$(APPS:%=$(O)/apps/%): $(N)/nugapp.c $(N)/nugapp.h $(O)/compat.o | $(O)/stamp
++	mkdir -p $(O)/apps
++	$(CC) $(CFLAGS) $(STD) $(OLD) -DSE30 -DNUGWL -I$(N) -I$(O) -I$(U) -o $@ \
++	  $(filter %.c,$^) $(O)/compat.o $(WRAP) -lm $(LDFLAGS)
++	printf 'NUGAPP1\n' >> $@
++.PHONY: apps
+diff --git a/wayland/compat.c b/wayland/compat.c
+new file mode 100644
+index 0000000..f13019f
+--- /dev/null
++++ b/wayland/compat.c
+@@ -0,0 +1,717 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * compat.c: a vintage Mac's devices, for programs that run under Wayland.
++ *
++ * Linked into NugDesk and every app with the linker's --wrap (WRAP in the
++ * Makefile), so their calls come here first:
++ *
++ *   - device files become the stand-ins of nwl.h's
++ *   - the ioctls those devices answer are answered here
++ *   - the few fixed places NugDesk keeps its files in (/hd, /apps, and its
++ *     own files in /tmp) become the user's: see place()
++ *   - the long names of this system's files get short ones (NugDesk's are 31
++ *     characters at most, a Mac's): see alias()
++ *   - what's put in the Trash goes in the user's own, as the freedesktop.org
++ *     Trash specification has it
++ *
++ * Everything else goes straight through.
++ */
++#define _GNU_SOURCE
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <poll.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <termios.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/fb.h>
++#include <linux/input.h>
++#include <linux/kd.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++#include <sys/select.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <sys/wait.h>
++#include "nwl.h"
++#include "nugwl.h"
++
++int __real_open(const char *p, int fl, ...);
++int __real_access(const char *p, int m);
++int __real_stat(const char *p, struct stat *s);
++int __real_lstat(const char *p, struct stat *s);
++int __real_unlink(const char *p);
++int __real_rmdir(const char *p);
++int __real_mkdir(const char *p, mode_t m);
++int __real_rename(const char *a, const char *b);
++int __real_execv(const char *p, char *const v[]);
++DIR *__real_opendir(const char *p);
++struct dirent *__real_readdir(DIR *d);
++FILE *__real_fopen(const char *p, const char *m);
++int __real_ioctl(int fd, unsigned long rq, ...);
++int __real_poll(struct pollfd *p, nfds_t n, int ms);
++int __real_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv);
++
++static const char *env(const char *k, const char *dflt)
++{
++	const char *v = getenv(k);
++
++	return v && *v ? v : dflt;
++}
++
++static const char *rundir(void) { return env("NUGDESK_DIR", "/nonexistent"); }
++
++/* ---- places ---- */
++
++/*
++ * The system's places, as NugDesk names them, and what they are here. The
++ * first that fits is taken; "/tmp" is the RAM disk, which the session keeps
++ * in the user's own runtime directory (memory, and no one else's).
++ */
++static const struct { const char *from, *var, *dflt; } places[] = {
++	{ "/hd/NugPrefs",	"NUGDESK_PREFS",	NULL },
++	{ "/hd/Wallpapers",	"NUGDESK_WALLPAPERS",	"/usr/share/nugdesk/wallpapers" },
++	{ "/hd",		"NUGDESK_HD",		NULL },
++	{ "/apps",		"NUGDESK_APPS",		"/usr/libexec/nugdesk/apps" },
++	{ "/tmp/resolv.conf",	NULL,			"/etc/resolv.conf" },
++	{ "/tmp/.Trash",	"NUGDESK_TRASH",	NULL },
++	{ "/tmp/.deep",		"NUGDESK_DEEP",		NULL },
++	{ "/tmp",		"NUGDESK_RAM",		NULL },
++	{ "/proc/macplus_buttons", "NUGDESK_BUTTONS",	"/nonexistent" },
++	{ "/bin/nugdesk-system", "NUGDESK_SYSTEM",	"/usr/libexec/nugdesk/nugdesk-system" },
++	{ "/bin/nugdesk",	NULL,			"/usr/libexec/nugdesk/nugdesk" },
++	{ "/root/.nugdesk-apps","NUGDESK_CACHE",	NULL },
++};
++
++/*
++ * A name longer than NugDesk has room for: its start, "~", 4 digits told
++ * from all of it, and its extension. A path with one in it (and nothing
++ * really of that name there) is the file's whose short name it is.
++ */
++#define SHORT_MAX	31
++
++static void alias(const char *name, char *o)
++{
++	const char *dot = strrchr(name, '.');
++	size_t e = dot && dot != name && strlen(dot) <= 6 ? strlen(dot) : 0;
++	unsigned h = 2166136261u;
++	const char *p;
++
++	for (p = name; *p; p++)
++		h = (h ^ (unsigned char)*p) * 16777619u;
++	sprintf(o, "%.*s~%04x%s", (int)(SHORT_MAX - 5 - e), name, (h ^ h >> 16) & 0xffff, e ? dot : "");
++}
++
++static int is_alias(const char *c, size_t l)
++{
++	size_t i, k;
++
++	if (l != SHORT_MAX)
++		return 0;
++	for (i = 20; i + 5 <= l; i++)
++		if (c[i] == '~') {
++			for (k = 1; k <= 4 && strchr("0123456789abcdef", c[i + k]); k++)
++				;
++			if (k == 5 && (i + 5 == l || c[i + 5] == '.'))
++				return 1;
++		}
++	return 0;
++}
++
++/* b: a real path, the short names in it made the long ones they're of */
++static void unalias(char *b, size_t n)
++{
++	char *c = b;
++	struct stat st;
++
++	while ((c = strchr(c, '/'))) {
++		size_t l = strcspn(++c, "/");
++		char was, a[SHORT_MAX + 8];
++		struct dirent *de;
++		DIR *d;
++
++		if (!is_alias(c, l))
++			continue;
++		was = c[l];
++		c[l] = 0;
++		if (__real_lstat(b, &st) == 0) {
++			c[l] = was;
++			continue;
++		}
++		c[-1] = 0;
++		d = __real_opendir(*b ? b : "/");
++		c[-1] = '/';
++		while (d && (de = __real_readdir(d))) {
++			size_t w = strlen(de->d_name), rest = was ? strlen(c + l + 1) + 1 : 0;
++
++			if (w <= SHORT_MAX)
++				continue;
++			alias(de->d_name, a);
++			if (strcmp(a, c) || (size_t)(c - b) + w + rest + 1 > n)
++				continue;
++			c[l] = was;
++			memmove(c + w, c + l, rest + 1);
++			memcpy(c, de->d_name, w);
++			l = w;
++			was = 0;
++			break;
++		}
++		if (d)
++			closedir(d);
++		if (was)
++			c[l] = was;
++		c += l;
++	}
++}
++
++static const char *place(const char *p, char *b, size_t n)
++{
++	size_t i;
++
++	if (!p || p[0] != '/')
++		return p;
++	if (getenv("NUGDESK_SCRIPT") && !strcmp(p, getenv("NUGDESK_SCRIPT")))
++		return p;		/* (a test's, wherever it is) */
++	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
++		size_t l = strlen(places[i].from);
++		const char *to = places[i].dflt;
++
++		if (strncmp(p, places[i].from, l) || (p[l] && p[l] != '/' && p[l] != '.'))
++			continue;
++		if (p[l] == '.' && strcmp(places[i].from, "/root/.nugdesk-apps"))
++			continue;
++		if (places[i].var)
++			to = env(places[i].var, to);
++		if (!to)
++			return p;
++		if ((size_t)snprintf(b, n, "%s%s", to, p + l) >= n) {
++			/* (too long: a name that can't be there, never another's) */
++			snprintf(b, n, "/nonexistent/too-long");
++		}
++		unalias(b, n);
++		return b;
++	}
++	return p;
++}
++
++int nwl_place(const char *p, char *out, size_t n)
++{
++	return place(p, out, n) == out;
++}
++
++#define PLACE(p)	char b_[PATH_MAX]; p = place(p, b_, sizeof(b_))
++
++/* ---- the screen ---- */
++
++static struct nwl_info *info;
++
++static struct nwl_info *get_info(void)
++{
++	static int tried;
++	char p[PATH_MAX];
++	int fd;
++	void *m;
++
++	if (info || tried)
++		return info;
++	tried = 1;
++	snprintf(p, sizeof(p), "%s/fb0", rundir());
++	if ((fd = __real_open(p, O_RDWR | O_CLOEXEC)) < 0)
++		return NULL;
++	m = mmap(NULL, sizeof(*info), PROT_READ | PROT_WRITE, MAP_SHARED, fd, NWL_INFO_OFF);
++	close(fd);
++	if (m != MAP_FAILED && ((struct nwl_info *)m)->magic == NWL_MAGIC)
++		info = m;
++	return info;
++}
++
++struct nwl_info *nwl_info(void) { return get_info(); }
++
++static int dial(char what)
++{
++	struct sockaddr_un a = { .sun_family = AF_UNIX };
++	int fd;
++
++	if ((size_t)snprintf(a.sun_path, sizeof(a.sun_path), "%s/display", rundir()) >= sizeof(a.sun_path))
++		return -1;
++	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++	if (fd < 0)
++		return -1;
++	if (connect(fd, (struct sockaddr *)&a, sizeof(a)) < 0 || write(fd, &what, 1) != 1) {
++		close(fd);
++		errno = ENODEV;
++		return -1;
++	}
++	return fd;
++}
++
++static int draws;			/* (this program has the screen open) */
++
++/* the display told that there may be something new on the screen: as we're
++ * about to wait, which is when a program's done drawing */
++static void poke(void)
++{
++	static int fd = -2;
++	static pid_t whose;
++
++	if (!draws)
++		return;
++	if (fd == -2 || whose != getpid()) {	/* (a child's: its own) */
++		fd = dial(NWL_POKE);
++		whose = getpid();
++	}
++	if (fd >= 0 && send(fd, "", 1, MSG_NOSIGNAL | MSG_DONTWAIT) < 0 && errno != EAGAIN) {
++		close(fd);
++		fd = -1;
++	}
++}
++
++static unsigned long long blanks(void)
++{
++	struct timespec t;
++
++	clock_gettime(CLOCK_MONOTONIC, &t);
++	return (unsigned long long)t.tv_sec * 60 + (unsigned long long)t.tv_nsec * 60 / 1000000000;
++}
++
++static void count_blanks(void)
++{
++	if (draws && get_info())
++		info->vbl = (unsigned long)(blanks() & 0x7fffffff);
++}
++
++/* asleep till the blank after v */
++static void wait_blank(unsigned long v)
++{
++	unsigned long long now = blanks();
++	struct timespec t;
++
++	poke();
++	if ((now & 0x7fffffff) == v) {
++		unsigned long long ns = (now + 1) * 1000000000ULL / 60 + 1;
++
++		t.tv_sec = ns / 1000000000;
++		t.tv_nsec = ns % 1000000000;
++		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL);
++	}
++	count_blanks();
++}
++
++/* ---- terminals: NugDesk's BSD ptys, as this system's ---- */
++
++#define NPTYS	8
++static int ptm[NPTYS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
++
++static int pty_open(int i, int fl)
++{
++	struct stat s;
++	int fd;
++
++	/* (in use while its master's open) */
++	if (ptm[i] >= 0 && fstat(ptm[i], &s) == 0 && S_ISCHR(s.st_mode) && ptsname(ptm[i])) {
++		errno = EBUSY;
++		return -1;
++	}
++	fd = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
++	if (fd < 0)
++		return -1;
++	if (grantpt(fd) < 0 || unlockpt(fd) < 0) {
++		close(fd);
++		return -1;
++	}
++	if (fl & O_NONBLOCK)
++		fcntl(fd, F_SETFL, O_NONBLOCK);
++	return ptm[i] = fd;
++}
++
++/* ---- sound: nugdesk-sound, its ear a packet socket ---- */
++
++static int sound_open(const char *what)
++{
++	const char *prog = env("NUGDESK_SOUND", "/usr/libexec/nugdesk/nugdesk-sound");
++	int s[2], room = 1 << 20;
++	pid_t p;
++
++	if (__real_access(prog, X_OK) < 0 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, s) < 0) {
++		errno = ENODEV;
++		return -1;
++	}
++	setsockopt(s[0], SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
++	fcntl(s[0], F_SETFL, O_NONBLOCK);
++	p = fork();
++	if (p == 0) {
++		if (fork() == 0) {
++			char *v[] = { (char *)prog, (char *)what, NULL };
++
++			dup2(s[1], 0);		/* (not close-on-exec) */
++			setsid();
++			__real_execv(prog, v);
++		}
++		_exit(0);
++	}
++	close(s[1]);
++	while (p > 0 && waitpid(p, NULL, 0) < 0 && errno == EINTR)
++		;
++	return s[0];
++}
++
++/* ---- the calls ---- */
++
++int __wrap_open(const char *p, int fl, ...)
++{
++	mode_t m = 0;
++	va_list ap;
++
++	if (fl & (O_CREAT | O_TMPFILE)) {
++		va_start(ap, fl);
++		m = va_arg(ap, mode_t);
++		va_end(ap);
++	}
++	if (p && !strncmp(p, "/dev/", 5)) {
++		const char *d = p + 5;
++		char b[PATH_MAX];
++
++		if (!strcmp(d, "fb0") || !strcmp(d, "kcursor")) {
++			snprintf(b, sizeof(b), "%s/%s", rundir(), d);
++			if (d[0] == 'f')
++				draws = 1;
++			return __real_open(b, (fl & ~(O_CREAT | O_TRUNC)) | O_CLOEXEC);
++		}
++		if (!strcmp(d, "input/mice"))
++			return dial(NWL_MICE);
++		if (!strcmp(d, "input/event0"))
++			return dial(NWL_KEYS);
++		if (!strcmp(d, "pcm"))
++			return sound_open("pcm");
++		if (!strcmp(d, "sound"))
++			return sound_open("notes");
++		if (!strncmp(d, "ptyp", 4) && d[4] >= '0' && d[4] < '0' + NPTYS && !d[5])
++			return pty_open(d[4] - '0', fl);
++		if (!strncmp(d, "ttyp", 4) && d[4] >= '0' && d[4] < '0' + NPTYS && !d[5]) {
++			char *s = ptm[d[4] - '0'] >= 0 ? ptsname(ptm[d[4] - '0']) : NULL;
++
++			if (!s) {
++				errno = ENXIO;
++				return -1;
++			}
++			return __real_open(s, fl);
++		}
++		if (strcmp(d, "null") && strcmp(d, "zero") && strcmp(d, "urandom") &&
++		    strcmp(d, "random") && strcmp(d, "tty") && strncmp(d, "pts/", 4) &&
++		    strncmp(d, "shm/", 4)) {
++			/* (a Mac's: its ROM, floppies, clock, disks -- never this
++			 * machine's own device of that name) */
++			errno = ENOENT;
++			return -1;
++		}
++		return __real_open(p, fl, m);
++	}
++	if (p && !strcmp(p, "/proc/macplus_buttons"))	/* (a FIFO: its writers come and go) */
++		fl = (fl & ~O_ACCMODE) | O_RDWR;
++	PLACE(p);
++	return __real_open(p, fl, m);
++}
++
++int __wrap_access(const char *p, int m)
++{
++	if (p && !strncmp(p, "/dev/", 5) && strncmp(p, "/dev/null", 9)) {
++		errno = ENOENT;
++		return -1;
++	}
++	PLACE(p);
++	return __real_access(p, m);
++}
++
++int __wrap_stat(const char *p, struct stat *s) { PLACE(p); return __real_stat(p, s); }
++int __wrap_lstat(const char *p, struct stat *s) { PLACE(p); return __real_lstat(p, s); }
++int __wrap_mkdir(const char *p, mode_t m) { PLACE(p); return __real_mkdir(p, m); }
++
++/* (the folders whose long names are shortened: NugDesk's own places) */
++static DIR *shorts[16];
++
++DIR *__wrap_opendir(const char *p)
++{
++	int mine = p && (!strncmp(p, "/hd", 3) || !strncmp(p, "/tmp", 4) || !strncmp(p, "/apps", 5)), i;
++	DIR *d;
++	PLACE(p);
++
++	d = __real_opendir(p);
++	for (i = 0; d && i < 16; i++)		/* (one shut, its room used again) */
++		if (shorts[i] == d)
++			shorts[i] = NULL;
++	for (i = 0; d && mine && i < 16; i++)
++		if (!shorts[i]) {
++			shorts[i] = d;
++			break;
++		}
++	if (d && mine && i == 16) {		/* (all those are shut, by now) */
++		memset(shorts, 0, sizeof(shorts));
++		shorts[0] = d;
++	}
++	return d;
++}
++
++struct dirent *__wrap_readdir(DIR *d)
++{
++	struct dirent *de = __real_readdir(d);
++	int i;
++
++	for (i = 0; de && i < 16; i++)
++		if (shorts[i] == d && strlen(de->d_name) > SHORT_MAX) {
++			char a[SHORT_MAX + 8];
++
++			alias(de->d_name, a);
++			strcpy(de->d_name, a);
++			break;
++		}
++	return de;
++}
++
++/*
++ * The Trash: NugDesk's is a folder of what's in it, "/tmp/.Trash", and so
++ * is the user's, with a note beside it of where each thing was and when it
++ * went (../info/NAME.trashinfo): written as something's moved in, gone as
++ * it's moved out or deleted.
++ */
++static const char *in_trash(const char *p)
++{
++	return p && !strncmp(p, "/tmp/.Trash/", 12) && p[12] && !strchr(p + 12, '/') ? p + 12 : NULL;
++}
++
++static int note_path(const char *real, char *o, size_t n)
++{
++	const char *e = strrchr(real, '/');
++	size_t l = e ? (size_t)(e - real) : 0;
++
++	if (l < 6 || strncmp(e - 6, "/files", 6))
++		return 0;
++	return (size_t)snprintf(o, n, "%.*s/info/%s.trashinfo", (int)(l - 6), real, e + 1) < n;
++}
++
++static void note_gone(const char *real)
++{
++	char b[PATH_MAX];
++
++	if (note_path(real, b, sizeof(b)))
++		__real_unlink(b);
++}
++
++static void note_put(const char *real, const char *from)
++{
++	char b[PATH_MAX], t[32];
++	time_t now = time(NULL);
++	struct tm tm;
++	FILE *f;
++
++	if (!note_path(real, b, sizeof(b)) || !(f = __real_fopen(b, "w")))
++		return;
++	fputs("[Trash Info]\nPath=", f);
++	for (; *from; from++)
++		if (strchr("/-_.~", *from) || (*from >= '0' && *from <= '9') ||
++		    (*from >= 'A' && *from <= 'Z') || (*from >= 'a' && *from <= 'z'))
++			fputc(*from, f);
++		else
++			fprintf(f, "%%%02X", (unsigned char)*from);
++	strftime(t, sizeof(t), "%Y-%m-%dT%H:%M:%S", localtime_r(&now, &tm));
++	fprintf(f, "\nDeletionDate=%s\n", t);
++	fclose(f);
++}
++
++int __wrap_unlink(const char *p)
++{
++	const char *t = in_trash(p);
++	int r;
++	PLACE(p);
++
++	r = __real_unlink(p);
++	if (!r && t)
++		note_gone(p);
++	return r;
++}
++
++int __wrap_rmdir(const char *p)
++{
++	const char *t = in_trash(p);
++	int r;
++	PLACE(p);
++
++	r = __real_rmdir(p);
++	if (!r && t)
++		note_gone(p);
++	return r;
++}
++
++/* a to b's real paths; b's own name, if it's a's short one, a's long */
++static void two_places(const char **a, const char **b, char *ab, char *bb, size_t n)
++{
++	const char *ea = *a ? strrchr(*a, '/') : NULL, *eb = *b ? strrchr(*b, '/') : NULL;
++	int same = ea && eb && !strcmp(ea, eb) && is_alias(ea + 1, strlen(ea + 1));
++
++	*a = place(*a, ab, n);
++	*b = place(*b, bb, n);
++	if (same && *b == bb) {
++		const char *real = strrchr(*a, '/');
++		char *e = strrchr(bb, '/');
++
++		if (real && e && (size_t)(e - bb) + strlen(real) < n)
++			strcpy(e, real);
++	}
++}
++FILE *__wrap_fopen(const char *p, const char *m) { PLACE(p); return __real_fopen(p, m); }
++
++int __wrap_rename(const char *a, const char *b)
++{
++	char ab[PATH_MAX], bb[PATH_MAX];
++	const char *out = in_trash(a), *in = in_trash(b);
++	int r;
++
++	two_places(&a, &b, ab, bb, sizeof(ab));
++	r = __real_rename(a, b);
++	if (!r && out)
++		note_gone(a);
++	if (!r && in)
++		note_put(b, a);
++	return r;
++}
++
++/*
++ * A program started: its own path, and for the file tools NugDesk runs (cp,
++ * rm) their arguments too. (In a vfork's child: nothing allocated.)
++ */
++int __wrap_execv(const char *p, char *const v[])
++{
++	static char ab[8][PATH_MAX];
++	static char *nv[16];
++	const char *base;
++	int i, k = 0;
++
++	if (!p)
++		return -1;
++	base = strrchr(p, '/');
++	base = base ? base + 1 : p;
++	for (i = 0; v[i] && i < 15; i++) {
++		nv[i] = v[i];
++		if (i && k < 8 && (!strcmp(base, "cp") || !strcmp(base, "rm")))
++			nv[i] = (char *)place(v[i], ab[k++], PATH_MAX);
++	}
++	nv[i] = NULL;
++	if (i == 4 && !strcmp(base, "cp")) {	/* (cp -R from to) */
++		const char *f = v[2], *t = v[3];
++
++		two_places(&f, &t, ab[0], ab[1], PATH_MAX);
++		nv[2] = (char *)f;
++		nv[3] = (char *)t;
++	}
++	PLACE(p);
++	return __real_execv(p, nv);
++}
++
++int __wrap_execl(const char *p, const char *a0, ...)
++{
++	char *v[16];
++	va_list ap;
++	int n = 1;
++
++	v[0] = (char *)a0;
++	va_start(ap, a0);
++	while (v[n - 1] && n < 15)
++		v[n++] = va_arg(ap, char *);
++	va_end(ap);
++	v[n - (v[n - 1] ? 0 : 1)] = NULL;
++	return __wrap_execv(p, v);
++}
++
++int __wrap_poll(struct pollfd *p, nfds_t n, int ms)
++{
++	poke();
++	n = __real_poll(p, n, ms);
++	count_blanks();
++	return (int)n;
++}
++
++int __wrap_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
++{
++	poke();
++	n = __real_select(n, r, w, e, tv);
++	count_blanks();
++	return n;
++}
++
++int __wrap_ioctl(int fd, unsigned long rq, ...)
++{
++	va_list ap;
++	void *a;
++
++	va_start(ap, rq);
++	a = va_arg(ap, void *);
++	va_end(ap);
++	rq &= 0xffffffff;		/* (an int's request, sign-extended) */
++	switch (rq) {
++	case FBIOGET_VSCREENINFO: {
++		struct fb_var_screeninfo *v = a;
++
++		if (!get_info())
++			break;
++		memset(v, 0, sizeof(*v));
++		v->xres = v->xres_virtual = info->w;
++		v->yres = v->yres_virtual = info->h;
++		v->bits_per_pixel = 8;
++		return 0;
++	}
++	case FBIOGET_FSCREENINFO: {
++		struct fb_fix_screeninfo *f = a;
++
++		if (!get_info())
++			break;
++		memset(f, 0, sizeof(*f));
++		strcpy(f->id, "Wayland");
++		f->line_length = info->stride;
++		f->smem_len = info->stride * info->h;
++		return 0;
++	}
++	case FBIOPUTCMAP: {
++		const struct fb_cmap *c = a;
++		unsigned i;
++
++		if (!get_info())
++			break;
++		for (i = 0; i < c->len && c->start + i < 256; i++) {
++			info->pal[c->start + i][0] = c->red[i] >> 8;
++			info->pal[c->start + i][1] = c->green[i] >> 8;
++			info->pal[c->start + i][2] = c->blue[i] >> 8;
++		}
++		__atomic_add_fetch(&info->pal_seq, 1, __ATOMIC_SEQ_CST);
++		return 0;
++	}
++	case TIOCLINUX:
++		if (a && *(char *)a == 6 && get_info()) {	/* (the keys held) */
++			*(char *)a = (char)info->mods;
++			return 0;
++		}
++		break;
++	case _IO('S', 1):			/* (/dev/pcm's: what's to play let go) */
++		return send(fd, NWL_DROP, sizeof(NWL_DROP), MSG_NOSIGNAL) < 0 ? -1 : 0;
++	case KDSETMODE:
++		return 0;
++	case EVIOCGRAB:
++		return 0;		/* (the keys are ours while we have the focus) */
++	case _IOW('F', 0x93, unsigned long):	/* MACPLUSFB_WAITVBL */
++		wait_blank((unsigned long)a);
++		return 0;
++	}
++	if (_IOC_TYPE(rq) == 'E' && _IOC_NR(rq) == _IOC_NR(EVIOCGBIT(EV_KEY, 0))) {
++		memset(a, 0xff, _IOC_SIZE(rq));		/* (every key) */
++		return 0;
++	}
++	if (_IOC_TYPE(rq) == 'F' || _IOC_TYPE(rq) == 2) {	/* (a Mac's screen's, floppy's) */
++		errno = ENOTTY;
++		return -1;
++	}
++	return __real_ioctl(fd, rq, a);
++}
+diff --git a/wayland/display.c b/wayland/display.c
+new file mode 100644
+index 0000000..6f7f9e6
+--- /dev/null
++++ b/wayland/display.c
+@@ -0,0 +1,1289 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * nugdesk-wayland: the machine NugDesk runs on, as a Wayland client.
++ *
++ *	nugdesk-wayland [PROGRAM [ARG...]]	(NugDesk, if none's named)
++ *
++ * It makes the screen file (nwl.h), starts NugDesk on it, shows what
++ * NugDesk draws and sends it the pointer and the keys. NugDesk's screen is
++ * shown at a whole number of the display's pixels to one of its own.
++ *
++ * There are two surfaces, both the size of the output (wlr-layer-shell):
++ *
++ *   back	under every window: NugDesk's whole screen
++ *   front	above every window, see-through but for the menu bar, an open
++ *		menu and, while NugDesk's in front, its windows
++ *
++ * So NugDesk and the Linux programs share the screen as a Mac's programs
++ * do: the one in front has all its windows in front.
++ *
++ * A program tells us when it may have drawn (compat.c's poke); what's new
++ * is found by comparing its screen with what was last shown. Nothing here
++ * runs while nothing happens.
++ *
++ * Environment: NUGDESK_SCALE, the display's pixels to one of NugDesk's
++ * (else the most that leaves it MIN_W x MIN_H); NUGDESK_SIZE=WxH, its
++ * screen's size (for tests).
++ */
++#define _GNU_SOURCE
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <poll.h>
++#include <signal.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/input.h>
++#include <sys/mman.h>
++#include <sys/prctl.h>
++#include <sys/signalfd.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/timerfd.h>
++#include <sys/un.h>
++#include <sys/wait.h>
++#include <wayland-client.h>
++#include <xkbcommon/xkbcommon.h>
++#include "fractional-scale-v1-client-protocol.h"
++#include "viewporter-client-protocol.h"
++#include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
++#include "wlr-layer-shell-unstable-v1-client-protocol.h"
++#include "asm/macplus_cursor.h"
++#include "nwl.h"
++
++#define MIN_W	640		/* NugDesk's screen, at least (it needs 512 x 342) */
++#define MIN_H	480
++#define MAX_W	2048		/* and at most (nugdesk.c's SW_MAX, SH_MAX) */
++#define MAX_H	1536
++#define NUGDESK	"/usr/libexec/nugdesk/nugdesk"
++
++#define min(a, b)	((a) < (b) ? (a) : (b))
++#define max(a, b)	((a) > (b) ? (a) : (b))
++
++static void die(const char *f, ...)
++{
++	va_list ap;
++
++	va_start(ap, f);
++	fprintf(stderr, "nugdesk-wayland: ");
++	vfprintf(stderr, f, ap);
++	fprintf(stderr, "\n");
++	va_end(ap);
++	exit(1);
++}
++
++static void *need(void *p)
++{
++	if (!p)
++		die("no memory");
++	return p;
++}
++
++/* ---- what the compositor has ---- */
++
++static struct wl_display *dpy;
++static struct wl_compositor *comp;
++static struct wl_shm *shm;
++static struct wl_seat *seat;
++static struct zwlr_layer_shell_v1 *shell;
++static struct wp_viewporter *viewporter;
++static struct wp_fractional_scale_manager_v1 *fscales;
++
++/* ---- the screen file ---- */
++
++static char dir[PATH_MAX - 32];
++static uint8_t *pix;			/* what NugDesk's drawn */
++static struct nwl_info *info;
++static struct macplus_cursor *kc;	/* the "kernel's" pointer: x, y ours to move */
++static int sw, sh;			/* NugDesk's screen */
++static uint8_t *was;			/* what's been shown of it */
++static uint32_t pal32[256];
++static uint32_t pal_seq = ~0u;
++
++/* ---- the surfaces ---- */
++
++#define NBUF	3
++
++struct span { int x0, x1; };		/* a row's part to draw again: none, x1 0 */
++
++struct buf {
++	struct wl_buffer *wl;
++	uint32_t *px;
++	int busy;
++	struct span *dirty;		/* [sh] */
++};
++
++struct surf {
++	struct wl_surface *s;
++	struct zwlr_layer_surface_v1 *ls;
++	struct wp_viewport *vp;
++	struct wl_callback *frame;	/* (asked for, and not come yet) */
++	struct buf buf[NBUF];
++	struct wl_shm_pool *pool;
++	void *map;
++	size_t map_len;
++	int want;			/* something to show */
++	int front;			/* (the see-through one) */
++} back, front = { .front = 1 };
++
++static int out_w, out_h;		/* the surface's size, as the compositor says it */
++static int scale120 = 120;		/* the output's scale, in 120ths */
++static int pw, ph;			/* its real pixels */
++static int k = 1;			/* of them, to one of NugDesk's */
++static int ox, oy;			/* where NugDesk's screen starts in them */
++static int ready;			/* (the surfaces have their size) */
++
++static struct nwl_rect menus[4], windows[NWL_RECTS];
++static int nmenus, nwindows, bar_h = 20, nug_front;
++static uint32_t front_seq;
++static uint8_t *cover;			/* [sh][sw / 8]: 8 pixels shown in front */
++
++static void surf_dirty(struct surf *s, int y, int x0, int x1)
++{
++	int i;
++
++	for (i = 0; i < NBUF; i++) {
++		struct span *d = &s->buf[i].dirty[y];
++
++		if (!s->buf[i].dirty)
++			continue;
++		if (!d->x1)
++			d->x0 = x0, d->x1 = x1;
++		else
++			d->x0 = min(d->x0, x0), d->x1 = max(d->x1, x1);
++	}
++	s->want = 1;
++}
++
++static void all_dirty(void)
++{
++	int y;
++
++	for (y = 0; y < sh; y++) {
++		surf_dirty(&back, y, 0, sw);
++		surf_dirty(&front, y, 0, sw);
++	}
++}
++
++static void buf_release(void *d, struct wl_buffer *b)
++{
++	(void)b;
++	((struct buf *)d)->busy = 0;
++}
++static const struct wl_buffer_listener buf_ls = { buf_release };
++
++static int shm_file(size_t n)
++{
++	int fd = memfd_create("nugdesk-wayland", MFD_CLOEXEC);
++
++	if (fd < 0 || ftruncate(fd, (off_t)n) < 0)
++		die("no shared memory: %s", strerror(errno));
++	return fd;
++}
++
++static void surf_free(struct surf *s)
++{
++	int i;
++
++	for (i = 0; i < NBUF; i++) {
++		if (s->buf[i].wl)
++			wl_buffer_destroy(s->buf[i].wl);
++		free(s->buf[i].dirty);
++		memset(&s->buf[i], 0, sizeof(s->buf[i]));
++	}
++	if (s->map)
++		munmap(s->map, s->map_len);
++	s->map = NULL;
++}
++
++/* its buffers, for the size there is now */
++static void surf_alloc(struct surf *s)
++{
++	size_t one = (size_t)pw * ph * 4;
++	struct wl_shm_pool *pool;
++	int fd, i;
++
++	surf_free(s);
++	s->map_len = one * NBUF;
++	if (s->map_len > INT_MAX)
++		die("a screen of %d x %d is too big", pw, ph);
++	fd = shm_file(s->map_len);
++	s->map = mmap(NULL, s->map_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++	if (s->map == MAP_FAILED)
++		die("can't map %zu bytes: %s", s->map_len, strerror(errno));
++	pool = wl_shm_create_pool(shm, fd, (int)s->map_len);
++	for (i = 0; i < NBUF; i++) {
++		struct buf *b = &s->buf[i];
++		size_t j;
++
++		b->px = (uint32_t *)((char *)s->map + one * i);
++		b->wl = wl_shm_pool_create_buffer(pool, (int)(one * i), pw, ph, pw * 4,
++						  s->front ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888);
++		wl_buffer_add_listener(b->wl, &buf_ls, b);
++		b->dirty = need(calloc(sh, sizeof(*b->dirty)));
++		for (j = 0; !s->front && j < one / 4; j++)	/* (past NugDesk's: black) */
++			b->px[j] = 0xff000000;
++	}
++	wl_shm_pool_destroy(pool);
++	close(fd);
++}
++
++/* a row of NugDesk's, x0 to x1, drawn k times as big */
++static void draw_row(struct surf *s, struct buf *b, int y, int x0, int x1)
++{
++	uint32_t *d0 = b->px + (size_t)(oy + y * k) * pw + ox, *d = d0 + x0 * k;
++	const uint8_t *p = was + (size_t)y * sw, *c = cover + (size_t)y * (sw / 8);
++	int x, i;
++
++	if (k == 1 && !s->front) {
++		for (x = x0; x < x1; x++)
++			*d++ = pal32[p[x]];
++	} else
++		for (x = x0; x < x1; x++) {
++			uint32_t v = s->front && !(c[x >> 3] >> (7 - (x & 7)) & 1) ? 0 : pal32[p[x]];
++
++			for (i = 0; i < k; i++)
++				*d++ = v;
++		}
++	for (i = 1; i < k; i++)
++		memcpy(d0 + x0 * k + (size_t)i * pw, d0 + x0 * k, (size_t)(x1 - x0) * k * 4);
++}
++
++static void frame_done(void *d, struct wl_callback *cb, uint32_t t);
++static const struct wl_callback_listener frame_ls = { frame_done };
++
++/* what's new in s, shown -- unless it's still showing the last */
++static void surf_show(struct surf *s)
++{
++	struct buf *b = NULL;
++	int y, y0, i;
++
++	if (!s->want || s->frame || !ready)
++		return;
++	for (i = 0; i < NBUF && !b; i++)
++		if (!s->buf[i].busy)
++			b = &s->buf[i];
++	if (!b)
++		return;			/* (one comes back soon: asked again then) */
++	wl_surface_attach(s->s, b->wl, 0, 0);
++	for (y = 0; y < sh; y = y0) {
++		struct span m = b->dirty[y];
++
++		y0 = y + 1;
++		if (!m.x1)
++			continue;
++		draw_row(s, b, y, m.x0, m.x1);
++		b->dirty[y].x1 = 0;
++		for (; y0 < sh && b->dirty[y0].x1; y0++) {	/* (with the rows after it) */
++			draw_row(s, b, y0, b->dirty[y0].x0, b->dirty[y0].x1);
++			m.x0 = min(m.x0, b->dirty[y0].x0);
++			m.x1 = max(m.x1, b->dirty[y0].x1);
++			b->dirty[y0].x1 = 0;
++		}
++		wl_surface_damage_buffer(s->s, ox + m.x0 * k, oy + y * k, (m.x1 - m.x0) * k, (y0 - y) * k);
++	}
++	s->frame = wl_surface_frame(s->s);
++	wl_callback_add_listener(s->frame, &frame_ls, s);
++	wl_surface_commit(s->s);
++	b->busy = 1;
++	s->want = 0;
++}
++
++static void frame_done(void *d, struct wl_callback *cb, uint32_t t)
++{
++	struct surf *s = d;
++
++	(void)t;
++	wl_callback_destroy(cb);
++	s->frame = NULL;
++	surf_show(s);
++}
++
++/* ---- what's in front ---- */
++
++static void cover_rect(struct nwl_rect r)
++{
++	int x, y;
++
++	r.x0 = max(r.x0, 0), r.y0 = max(r.y0, 0);
++	r.x1 = min(r.x1, sw), r.y1 = min(r.y1, sh);
++	for (y = r.y0; y < r.y1; y++)
++		for (x = r.x0; x < r.x1; x++)
++			cover[y * (sw / 8) + (x >> 3)] |= 0x80 >> (x & 7);
++}
++
++static int in_rect(const struct nwl_rect *r, int x, int y)
++{
++	return x >= r->x0 && x < r->x1 && y >= r->y0 && y < r->y1;
++}
++
++/* the front surface takes the pointer only where it shows something (and
++ * everywhere while a menu's open: a click outside closes it) */
++static void front_input(void)
++{
++	struct wl_region *r = wl_compositor_create_region(comp);
++	double f = scale120 / 120.0;
++	int i;
++
++	if (nmenus)
++		wl_region_add(r, 0, 0, out_w, out_h);
++	else {
++		wl_region_add(r, 0, 0, out_w, (int)((oy + bar_h * k) / f));
++		for (i = 0; nug_front && i < nwindows; i++) {
++			struct nwl_rect *w = &windows[i];
++
++			wl_region_add(r, (int)((ox + w->x0 * k) / f), (int)((oy + w->y0 * k) / f),
++				      (int)((w->x1 - w->x0) * k / f), (int)((w->y1 - w->y0) * k / f));
++		}
++	}
++	wl_surface_set_input_region(front.s, r);
++	wl_region_destroy(r);
++}
++
++static void cover_make(void)
++{
++	static uint8_t *old;
++	size_t n = (size_t)(sw / 8) * sh;
++	struct nwl_rect bar = { 0, 0, (int16_t)sw, (int16_t)bar_h };
++	int i, x, y;
++
++	if (!old)
++		old = need(calloc(1, n));
++	memcpy(old, cover, n);
++	memset(cover, 0, n);
++	cover_rect(bar);
++	for (i = 0; i < nmenus; i++)
++		cover_rect(menus[i]);
++	for (i = 0; nug_front && i < nwindows; i++)
++		cover_rect(windows[i]);
++	for (y = 0; y < sh; y++) {
++		const uint8_t *a = old + y * (sw / 8), *b = cover + y * (sw / 8);
++		int x0 = -1, x1 = 0;
++
++		if (!memcmp(a, b, sw / 8))
++			continue;
++		for (x = 0; x < sw / 8; x++)
++			if (a[x] != b[x]) {
++				if (x0 < 0)
++					x0 = x;
++				x1 = x + 1;
++			}
++		surf_dirty(&front, y, x0 * 8, x1 * 8);
++	}
++	front_input();
++	front.want = 1;
++}
++
++/*
++ * The keys, NugDesk's: a click gives them to a layer that says "on demand",
++ * but not over a window that has them (labwc), and a window opened from the
++ * menu bar hasn't been clicked. So they're asked for as a must, and as
++ * before once the compositor's done that: left a must, no Linux window
++ * could have them again. (With no keyboard too: it's what takes the front
++ * from the Linux window, so that a tap on it gives it back.)
++ */
++static void keys_set(int how)
++{
++	zwlr_layer_surface_v1_set_keyboard_interactivity(front.ls, how);
++	wl_surface_commit(front.s);
++}
++
++static void keys_had(void *d, struct wl_callback *cb, uint32_t t)
++{
++	(void)d, (void)t;
++	wl_callback_destroy(cb);
++	keys_set(ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++}
++static const struct wl_callback_listener keys_ls = { keys_had };
++
++static void keys_want(void)
++{
++	if (wl_proxy_get_version((struct wl_proxy *)shell) < 4)
++		return;
++	keys_set(ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
++	wl_callback_add_listener(wl_display_sync(dpy), &keys_ls, NULL);
++}
++
++static void nug_to_front(int on)
++{
++	if (on == nug_front)
++		return;
++	if (on)
++		keys_want();
++	nug_front = on;
++	cover_make();
++	surf_show(&front);
++}
++
++/* NugDesk's windows and menus, as it last said */
++static void rects_read(void)
++{
++	struct nwl_rect m[4], w[NWL_RECTS];
++	uint32_t seq, fs;
++	static uint32_t last;
++	int nm, nw, bh;
++
++	if (!info->bar_h)
++		return;
++	do {
++		while ((seq = __atomic_load_n(&info->rect_seq, __ATOMIC_ACQUIRE)) & 1)
++			usleep(50);
++		if (seq == last)
++			return;
++		nm = min(max(info->nmenu, 0), 4);
++		nw = min(max(info->nwin, 0), NWL_RECTS);
++		bh = info->bar_h;
++		fs = info->front_seq;
++		memcpy(m, info->menu, sizeof(m));
++		memcpy(w, info->win, sizeof(w));
++		__atomic_thread_fence(__ATOMIC_ACQUIRE);
++	} while (__atomic_load_n(&info->rect_seq, __ATOMIC_RELAXED) != seq);
++	last = seq;
++	memcpy(menus, m, sizeof(m));
++	memcpy(windows, w, sizeof(w));
++	nmenus = nm, nwindows = nw;
++	if (bh != bar_h) {
++		bar_h = bh;
++		zwlr_layer_surface_v1_set_exclusive_zone(front.ls, (int)((oy + bar_h * k) * 120 / scale120));
++	}
++	if (fs != front_seq) {
++		front_seq = fs;
++		if (nw > 0 && !nug_front)
++			keys_want();
++		nug_front = nw > 0;
++	}
++	cover_make();
++}
++
++/* ---- the pointer's shape ---- */
++
++static struct wl_surface *ptr_surf;
++static struct wp_viewport *ptr_vp;
++static struct wl_pointer *pointer;
++static uint32_t ptr_serial;
++static int ptr_in;			/* (over us) */
++static unsigned short ptr_mask[16], ptr_ink[16];
++static int ptr_on = -1, ptr_scale;
++
++static void ptr_shape(int again)
++{
++	static struct wl_buffer *bufs[2];
++	static void *maps[2];
++	static size_t lens[2];
++	static int n;
++	double f = scale120 / 120.0;
++	int side = 16 * k, fd, x, y;
++	uint32_t *p;
++	struct wl_shm_pool *pool;
++
++	if (!pointer || !ptr_in)
++		return;
++	if (!again && ptr_on == kc->on && ptr_scale == k && !memcmp(ptr_mask, kc->mask, sizeof(ptr_mask)) &&
++	    !memcmp(ptr_ink, kc->ink, sizeof(ptr_ink)))
++		return;
++	ptr_on = kc->on;
++	ptr_scale = k;
++	memcpy(ptr_mask, kc->mask, sizeof(ptr_mask));
++	memcpy(ptr_ink, kc->ink, sizeof(ptr_ink));
++	if (!ptr_on) {
++		wl_pointer_set_cursor(pointer, ptr_serial, NULL, 0, 0);
++		return;
++	}
++	n ^= 1;				/* (the other one may be showing still) */
++	if (bufs[n]) {
++		wl_buffer_destroy(bufs[n]);
++		munmap(maps[n], lens[n]);
++	}
++	lens[n] = (size_t)side * side * 4;
++	fd = shm_file(lens[n]);
++	p = maps[n] = mmap(NULL, lens[n], PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++	if (p == MAP_FAILED)
++		die("no memory");
++	for (y = 0; y < side; y++)
++		for (x = 0; x < side; x++) {
++			unsigned bit = 0x8000 >> (x / k);
++
++			*p++ = !(ptr_mask[y / k] & bit) ? 0 : ptr_ink[y / k] & bit ? 0xff000000 : 0xffffffff;
++		}
++	pool = wl_shm_create_pool(shm, fd, (int)lens[n]);
++	bufs[n] = wl_shm_pool_create_buffer(pool, 0, side, side, side * 4, WL_SHM_FORMAT_ARGB8888);
++	wl_shm_pool_destroy(pool);
++	close(fd);
++	wl_surface_attach(ptr_surf, bufs[n], 0, 0);
++	wl_surface_damage_buffer(ptr_surf, 0, 0, side, side);
++	wp_viewport_set_destination(ptr_vp, max(1, (int)(side / f + 0.5)), max(1, (int)(side / f + 0.5)));
++	wl_surface_commit(ptr_surf);
++	wl_pointer_set_cursor(pointer, ptr_serial, ptr_surf, (int)(kc->hotx * k / f), (int)(kc->hoty * k / f));
++}
++
++/* ---- what NugDesk has drawn ---- */
++
++static void look(void)
++{
++	int y, x0, x1;
++
++	if (!pix || !ready)
++		return;
++	if (info->pal_seq != pal_seq) {
++		int i;
++
++		pal_seq = info->pal_seq;
++		for (i = 0; i < 256; i++)
++			pal32[i] = 0xff000000u | info->pal[i][0] << 16 | info->pal[i][1] << 8 | info->pal[i][2];
++		all_dirty();
++	}
++	rects_read();
++	for (y = 0; y < sh; y++) {
++		uint8_t *a = was + (size_t)y * sw;
++		const uint8_t *b = pix + (size_t)y * sw;
++
++		if (!memcmp(a, b, sw))
++			continue;
++		for (x0 = 0; x0 < sw - 8 && !memcmp(a + x0, b + x0, 8); x0 += 8)
++			;
++		for (x1 = sw; x1 > x0 + 8 && !memcmp(a + x1 - 8, b + x1 - 8, 8); x1 -= 8)
++			;
++		memcpy(a + x0, b + x0, x1 - x0);
++		surf_dirty(&back, y, x0, x1);
++		surf_dirty(&front, y, x0, x1);
++	}
++	ptr_shape(0);
++	surf_show(&back);
++	surf_show(&front);
++}
++
++/* ---- the programs: their devices' other ends ---- */
++
++#define NCLI	16
++static struct cli { int fd; char kind; } cli[NCLI];
++static int ncli, listen_fd = -1, keys_fd = -1;	/* (keys_fd: NugDesk's console) */
++static int btn;
++
++static void cli_drop(int i)
++{
++	close(cli[i].fd);
++	cli[i] = cli[--ncli];
++}
++
++static void cli_new(void)
++{
++	int fd = accept4(listen_fd, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
++
++	if (fd < 0)
++		return;
++	if (ncli == NCLI) {
++		close(fd);
++		return;
++	}
++	cli[ncli].fd = fd;
++	cli[ncli++].kind = 0;
++}
++
++/* (what one's sent: 0, it's gone) */
++static int cli_read(int i, int *drawn)
++{
++	char b[256];
++	ssize_t n = recv(cli[i].fd, b, sizeof(b), 0);
++
++	if (n < 0)
++		return errno == EAGAIN || errno == EINTR;
++	if (!n)
++		return 0;
++	if (!cli[i].kind)
++		cli[i].kind = b[0];
++	if (cli[i].kind == NWL_POKE)
++		*drawn = 1;
++	return 1;
++}
++
++static void cli_send(char kind, const void *p, size_t n)
++{
++	int i;
++
++	for (i = 0; i < ncli; i++)
++		if (cli[i].kind == kind)	/* (one not reading: it misses it) */
++			send(cli[i].fd, p, n, MSG_NOSIGNAL | MSG_DONTWAIT);
++}
++
++/* the pointer to x, y (NugDesk's pixels), the button as btn says: its
++ * place in the "kernel's" pointer, and a mouse's packets to those who read
++ * them (NugDesk, which looks for where in the pointer; a game, which adds
++ * them up) */
++static void mouse(int x, int y)
++{
++	int dx, dy;
++
++	x = min(max(x, 0), sw - 1);
++	y = min(max(y, 0), sh - 1);
++	dx = x - kc->x;
++	dy = kc->y - y;			/* (a mouse's: up is more) */
++	kc->x = (short)x;
++	kc->y = (short)y;
++	do {
++		int a = min(max(dx, -127), 127), b = min(max(dy, -127), 127);
++		signed char m[3] = { (signed char)(8 | (btn & 1) | (a < 0 ? 16 : 0) | (b < 0 ? 32 : 0)),
++				     (signed char)a, (signed char)b };
++
++		cli_send(NWL_MICE, m, 3);
++		dx -= a;
++		dy -= b;
++	} while (dx || dy);
++}
++
++static int nug_x(double x) { return (int)((x * scale120 / 120.0 - ox) / k); }
++static int nug_y(double y) { return (int)((y * scale120 / 120.0 - oy) / k); }
++
++static void press(int on)
++{
++	int i;
++
++	btn = on;
++	if (on && !nmenus && !nug_front && kc->y >= bar_h)	/* (a window of NugDesk's: to the front) */
++		for (i = 0; i < nwindows; i++)
++			if (in_rect(&windows[i], kc->x, kc->y))
++				nug_to_front(1);
++	mouse(kc->x, kc->y);
++}
++
++/* ---- the pointer ---- */
++
++static double at_x, at_y;
++static int moved;
++
++static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
++{
++	(void)d, (void)p, (void)s;
++	ptr_serial = serial;
++	ptr_in = 1;
++	at_x = wl_fixed_to_double(x);
++	at_y = wl_fixed_to_double(y);
++	moved = 1;
++	ptr_shape(1);
++}
++static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
++{
++	(void)d, (void)p, (void)serial, (void)s;
++	ptr_in = 0;
++}
++static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y)
++{
++	(void)d, (void)p, (void)t;
++	at_x = wl_fixed_to_double(x);
++	at_y = wl_fixed_to_double(y);
++	moved = 1;
++}
++static void p_moved(void)
++{
++	if (moved)
++		mouse(nug_x(at_x), nug_y(at_y));
++	moved = 0;
++}
++static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st)
++{
++	(void)d, (void)p, (void)serial, (void)t;
++	p_moved();
++	if (b == BTN_LEFT)
++		press(st == WL_POINTER_BUTTON_STATE_PRESSED);
++}
++static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v)
++{
++	(void)d, (void)p, (void)t, (void)a, (void)v;
++}
++static void p_frame(void *d, struct wl_pointer *p) { (void)d, (void)p; p_moved(); }
++static void p_src(void *d, struct wl_pointer *p, uint32_t s) { (void)d, (void)p, (void)s; }
++static void p_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) { (void)d, (void)p, (void)t, (void)a; }
++static void p_disc(void *d, struct wl_pointer *p, uint32_t a, int32_t v) { (void)d, (void)p, (void)a, (void)v; }
++
++static const struct wl_pointer_listener pointer_ls = {
++	.enter = p_enter, .leave = p_leave, .motion = p_motion, .button = p_button, .axis = p_axis,
++	.frame = p_frame, .axis_source = p_src, .axis_stop = p_stop, .axis_discrete = p_disc,
++};
++
++/* ---- touch: one finger, a mouse with its button down ---- */
++
++static struct wl_touch *touch;
++static int finger = -1;
++
++static void t_down(void *d, struct wl_touch *t, uint32_t serial, uint32_t tm, struct wl_surface *s, int32_t id,
++		   wl_fixed_t x, wl_fixed_t y)
++{
++	(void)d, (void)t, (void)serial, (void)tm, (void)s;
++	if (finger >= 0)
++		return;
++	finger = id;
++	mouse(nug_x(wl_fixed_to_double(x)), nug_y(wl_fixed_to_double(y)));
++	press(1);
++}
++static void t_up(void *d, struct wl_touch *t, uint32_t serial, uint32_t tm, int32_t id)
++{
++	(void)d, (void)t, (void)serial, (void)tm;
++	if (id != finger)
++		return;
++	finger = -1;
++	press(0);
++}
++static void t_motion(void *d, struct wl_touch *t, uint32_t tm, int32_t id, wl_fixed_t x, wl_fixed_t y)
++{
++	(void)d, (void)t, (void)tm;
++	if (id == finger)
++		mouse(nug_x(wl_fixed_to_double(x)), nug_y(wl_fixed_to_double(y)));
++}
++static void t_frame(void *d, struct wl_touch *t) { (void)d, (void)t; }
++static void t_cancel(void *d, struct wl_touch *t)
++{
++	(void)d, (void)t;
++	if (finger >= 0)
++		press(0);
++	finger = -1;
++}
++static void t_shape(void *d, struct wl_touch *t, int32_t i, wl_fixed_t a, wl_fixed_t b) { (void)d, (void)t, (void)i, (void)a, (void)b; }
++static void t_orient(void *d, struct wl_touch *t, int32_t i, wl_fixed_t a) { (void)d, (void)t, (void)i, (void)a; }
++
++static const struct wl_touch_listener touch_ls = {
++	.down = t_down, .up = t_up, .motion = t_motion, .frame = t_frame, .cancel = t_cancel,
++	.shape = t_shape, .orientation = t_orient,
++};
++
++/* ---- the keys: as Linux's console sends them ---- */
++
++static struct xkb_context *xkb;
++static struct xkb_keymap *keymap;
++static struct xkb_state *keys;
++static struct wl_keyboard *keyboard;
++static int rep_fd = -1, rep_rate = 25, rep_delay = 500;
++static uint32_t rep_key;
++
++static void key_event(uint32_t key, int v)
++{
++	struct input_event e[2] = { { .type = EV_KEY, .code = (uint16_t)key, .value = v }, { .type = EV_SYN } };
++
++	cli_send(NWL_KEYS, e, sizeof(e));
++}
++
++static const char *key_special(xkb_keysym_t s)
++{
++	switch (s) {
++	case XKB_KEY_Up: case XKB_KEY_KP_Up:		return "\033[A";
++	case XKB_KEY_Down: case XKB_KEY_KP_Down:	return "\033[B";
++	case XKB_KEY_Right: case XKB_KEY_KP_Right:	return "\033[C";
++	case XKB_KEY_Left: case XKB_KEY_KP_Left:	return "\033[D";
++	case XKB_KEY_Home: case XKB_KEY_KP_Home:	return "\033[1~";
++	case XKB_KEY_Insert: case XKB_KEY_KP_Insert:	return "\033[2~";
++	case XKB_KEY_Delete: case XKB_KEY_KP_Delete:	return "\033[3~";
++	case XKB_KEY_End: case XKB_KEY_KP_End:		return "\033[4~";
++	case XKB_KEY_Prior: case XKB_KEY_KP_Prior:	return "\033[5~";
++	case XKB_KEY_Next: case XKB_KEY_KP_Next:	return "\033[6~";
++	case XKB_KEY_F1:	return "\033[[A";
++	case XKB_KEY_F2:	return "\033[[B";
++	case XKB_KEY_F3:	return "\033[[C";
++	case XKB_KEY_F4:	return "\033[[D";
++	case XKB_KEY_F5:	return "\033[[E";
++	case XKB_KEY_F6:	return "\033[17~";
++	case XKB_KEY_F7:	return "\033[18~";
++	case XKB_KEY_F8:	return "\033[19~";
++	case XKB_KEY_F9:	return "\033[20~";
++	case XKB_KEY_F10:	return "\033[21~";
++	case XKB_KEY_F11:	return "\033[23~";
++	case XKB_KEY_F12:	return "\033[24~";
++	case XKB_KEY_BackSpace:	return "\177";
++	case XKB_KEY_ISO_Left_Tab: return "\t";
++	}
++	return NULL;
++}
++
++static int mod_on(const char *m) { return xkb_state_mod_name_is_active(keys, m, XKB_STATE_MODS_EFFECTIVE) > 0; }
++
++static void key_type(uint32_t key)
++{
++	char b[64];
++	const char *s;
++	int n = 0, cmd;
++
++	if (!keys || keys_fd < 0)
++		return;
++	cmd = mod_on(XKB_MOD_NAME_LOGO) || mod_on(XKB_MOD_NAME_ALT);
++	s = key_special(xkb_state_key_get_one_sym(keys, key + 8));
++	if (s) {
++		n = (int)strlen(s);
++		memcpy(b, s, n);
++	} else {
++		if (cmd)		/* (Command: the console's Alt, an Escape before it) */
++			b[n++] = '\033';
++		s = NULL;
++		xkb_state_key_get_utf8(keys, key + 8, b + n, sizeof(b) - n);
++		if (!b[n])
++			return;
++		n += (int)strlen(b + n);
++	}
++	if (write(keys_fd, b, n) < 0 && errno != EAGAIN)
++		perror("nugdesk-wayland: keys");
++}
++
++static void rep_set(uint32_t key, int on)
++{
++	struct itimerspec t = { 0 };
++
++	if (on && rep_rate > 0) {
++		rep_key = key;
++		t.it_value.tv_sec = rep_delay / 1000;
++		t.it_value.tv_nsec = rep_delay % 1000 * 1000000L + 1;
++		t.it_interval.tv_nsec = 1000000000L / rep_rate - 1;
++	}
++	timerfd_settime(rep_fd, 0, &t, NULL);
++}
++
++static void k_map(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32_t n)
++{
++	char *m;
++
++	(void)d, (void)kb;
++	if (fmt == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 &&
++	    (m = mmap(NULL, n, PROT_READ, MAP_PRIVATE, fd, 0)) != MAP_FAILED) {
++		struct xkb_keymap *km = xkb_keymap_new_from_buffer(xkb, m, strnlen(m, n), XKB_KEYMAP_FORMAT_TEXT_V1, 0);
++
++		munmap(m, n);
++		if (km) {
++			xkb_state_unref(keys);
++			xkb_keymap_unref(keymap);
++			keymap = km;
++			keys = need(xkb_state_new(km));
++		}
++	}
++	close(fd);
++}
++static void k_enter(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s, struct wl_array *held)
++{
++	(void)d, (void)kb, (void)serial, (void)s, (void)held;
++
++}
++static void k_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s)
++{
++	(void)d, (void)kb, (void)serial, (void)s;
++	rep_set(0, 0);
++	info->mods = 0;
++}
++static void k_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t t, uint32_t key, uint32_t st)
++{
++	(void)d, (void)kb, (void)serial, (void)t;
++	key_event(key, st == WL_KEYBOARD_KEY_STATE_PRESSED);
++	if (st == WL_KEYBOARD_KEY_STATE_PRESSED) {
++		key_type(key);
++		if (keymap && xkb_keymap_key_repeats(keymap, key + 8))
++			rep_set(key, 1);
++	} else if (key == rep_key)
++		rep_set(0, 0);
++}
++static void k_mods(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t grp)
++{
++	(void)d, (void)kb, (void)serial;
++	if (!keys)
++		return;
++	xkb_state_update_mask(keys, dep, lat, lock, 0, 0, grp);
++	info->mods = (mod_on(XKB_MOD_NAME_SHIFT) ? 1 : 0) | (mod_on(XKB_MOD_NAME_CTRL) ? 4 : 0) |
++		     (mod_on(XKB_MOD_NAME_ALT) || mod_on(XKB_MOD_NAME_LOGO) ? 8 : 0);
++}
++static void k_repeat(void *d, struct wl_keyboard *kb, int32_t rate, int32_t delay)
++{
++	(void)d, (void)kb;
++	rep_rate = rate;
++	rep_delay = delay;
++}
++static const struct wl_keyboard_listener keyboard_ls = { k_map, k_enter, k_leave, k_key, k_mods, k_repeat };
++
++static void seat_caps(void *d, struct wl_seat *s, uint32_t c)
++{
++	(void)d;
++	if ((c & WL_SEAT_CAPABILITY_POINTER) && !pointer) {
++		pointer = wl_seat_get_pointer(s);
++		wl_pointer_add_listener(pointer, &pointer_ls, NULL);
++	} else if (!(c & WL_SEAT_CAPABILITY_POINTER) && pointer) {
++		wl_pointer_release(pointer);
++		pointer = NULL;
++	}
++	if ((c & WL_SEAT_CAPABILITY_KEYBOARD) && !keyboard) {
++		keyboard = wl_seat_get_keyboard(s);
++		wl_keyboard_add_listener(keyboard, &keyboard_ls, NULL);
++	} else if (!(c & WL_SEAT_CAPABILITY_KEYBOARD) && keyboard) {
++		wl_keyboard_release(keyboard);
++		keyboard = NULL;
++	}
++	if ((c & WL_SEAT_CAPABILITY_TOUCH) && !touch) {
++		touch = wl_seat_get_touch(s);
++		wl_touch_add_listener(touch, &touch_ls, NULL);
++	} else if (!(c & WL_SEAT_CAPABILITY_TOUCH) && touch) {
++		wl_touch_release(touch);
++		touch = NULL;
++	}
++}
++static void seat_name(void *d, struct wl_seat *s, const char *n) { (void)d, (void)s, (void)n; }
++static const struct wl_seat_listener seat_ls = { seat_caps, seat_name };
++
++/* ---- the Linux programs' windows: which is in front ---- */
++
++static struct zwlr_foreign_toplevel_handle_v1 *linux_win;	/* (the one active, or last so) */
++static int linux_on;
++
++static void th_str(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const char *s) { (void)d, (void)h, (void)s; }
++static void th_out(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) { (void)d, (void)h, (void)o; }
++static void th_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_array *a)
++{
++	uint32_t *v;
++	int on = 0;
++
++	(void)d;
++	wl_array_for_each(v, a)
++		on |= *v == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
++	if (on && (h != linux_win || !linux_on)) {	/* (come to the front: over NugDesk's) */
++		linux_win = h;
++		linux_on = 1;
++		nug_to_front(0);
++	} else if (!on && h == linux_win)
++		linux_on = 0;
++}
++static void th_done(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) { (void)d, (void)h; }
++static void th_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h)
++{
++	(void)d;
++	if (h == linux_win)
++		linux_win = NULL, linux_on = 0;
++	zwlr_foreign_toplevel_handle_v1_destroy(h);
++}
++static void th_parent(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct zwlr_foreign_toplevel_handle_v1 *p)
++{
++	(void)d, (void)h, (void)p;
++}
++static const struct zwlr_foreign_toplevel_handle_v1_listener th_ls = {
++	.title = th_str, .app_id = th_str, .output_enter = th_out, .output_leave = th_out,
++	.state = th_state, .done = th_done, .closed = th_closed, .parent = th_parent,
++};
++static void tm_new(void *d, struct zwlr_foreign_toplevel_manager_v1 *m, struct zwlr_foreign_toplevel_handle_v1 *h)
++{
++	(void)d, (void)m;
++	zwlr_foreign_toplevel_handle_v1_add_listener(h, &th_ls, NULL);
++}
++static void tm_done(void *d, struct zwlr_foreign_toplevel_manager_v1 *m) { (void)d, (void)m; }
++static const struct zwlr_foreign_toplevel_manager_v1_listener tm_ls = { tm_new, tm_done };
++
++/* ---- the start ---- */
++
++static void reg_add(void *d, struct wl_registry *r, uint32_t id, const char *i, uint32_t v)
++{
++	(void)d;
++	if (!strcmp(i, wl_compositor_interface.name) && v >= 4)
++		comp = wl_registry_bind(r, id, &wl_compositor_interface, 4);
++	else if (!strcmp(i, wl_shm_interface.name))
++		shm = wl_registry_bind(r, id, &wl_shm_interface, 1);
++	else if (!strcmp(i, wl_seat_interface.name) && !seat) {
++		seat = wl_registry_bind(r, id, &wl_seat_interface, min(v, 5));
++		wl_seat_add_listener(seat, &seat_ls, NULL);
++	} else if (!strcmp(i, zwlr_layer_shell_v1_interface.name))
++		shell = wl_registry_bind(r, id, &zwlr_layer_shell_v1_interface, min(v, 4));
++	else if (!strcmp(i, zwlr_foreign_toplevel_manager_v1_interface.name))
++		zwlr_foreign_toplevel_manager_v1_add_listener(
++			wl_registry_bind(r, id, &zwlr_foreign_toplevel_manager_v1_interface, min(v, 3)), &tm_ls, NULL);
++	else if (!strcmp(i, wp_viewporter_interface.name))
++		viewporter = wl_registry_bind(r, id, &wp_viewporter_interface, 1);
++	else if (!strcmp(i, wp_fractional_scale_manager_v1_interface.name))
++		fscales = wl_registry_bind(r, id, &wp_fractional_scale_manager_v1_interface, 1);
++}
++static void reg_del(void *d, struct wl_registry *r, uint32_t id) { (void)d, (void)r, (void)id; }
++static const struct wl_registry_listener reg_ls = { reg_add, reg_del };
++
++/* the screen's place on the output, for the size that is now: the first
++ * time, NugDesk's screen's own size too */
++static void layout(void)
++{
++	const char *e = getenv("NUGDESK_SCALE"), *z = getenv("NUGDESK_SIZE");
++	int fixed = was != NULL;	/* (NugDesk has it) */
++
++	pw = (out_w * scale120 + 60) / 120;
++	ph = (out_h * scale120 + 60) / 120;
++	if (!fixed) {
++		k = e && atoi(e) > 0 ? atoi(e) : max(1, min(pw / MIN_W, ph / MIN_H));
++		sw = pw / k;
++		sh = ph / k;
++		if (z && sscanf(z, "%dx%d", &sw, &sh) != 2)
++			die("NUGDESK_SIZE=%s: not WxH", z);
++		sw = min(sw & ~7, MAX_W);
++		sh = min(sh, MAX_H);
++		if (sw < 512 || sh < 342)
++			die("the screen is %d x %d: NugDesk needs 512 x 342", pw, ph);
++	} else
++		k = max(1, min(pw / sw, ph / sh));	/* (a new output: as big as fits) */
++	if (pw < sw * k || ph < sh * k)
++		die("the screen is now %d x %d, too small for NugDesk's %d x %d", pw, ph, sw, sh);
++	ox = (pw - sw * k) / 2;
++	oy = ph - sh * k > k ? (ph - sh * k) / 2 : 0;	/* (a row or two over: at the bottom) */
++}
++
++static void sized(void)
++{
++	layout();
++	if (!was)
++		return;
++	surf_alloc(&back);
++	surf_alloc(&front);
++	wp_viewport_set_destination(back.vp, out_w, out_h);
++	wp_viewport_set_destination(front.vp, out_w, out_h);
++	zwlr_layer_surface_v1_set_exclusive_zone(front.ls, (oy + bar_h * k) * 120 / scale120);
++	front_input();
++	ready = 1;
++	all_dirty();
++	surf_show(&back);
++	surf_show(&front);
++	ptr_shape(1);
++}
++
++static void ls_conf(void *d, struct zwlr_layer_surface_v1 *l, uint32_t serial, uint32_t w, uint32_t h)
++{
++	struct surf *s = d;
++
++	zwlr_layer_surface_v1_ack_configure(l, serial);
++	if (!s->front && w && h && ((int)w != out_w || (int)h != out_h)) {
++		out_w = (int)w;
++		out_h = (int)h;
++		sized();
++	}
++}
++static void ls_closed(void *d, struct zwlr_layer_surface_v1 *l) { (void)d, (void)l; die("the output's gone"); }
++static const struct zwlr_layer_surface_v1_listener ls_ls = { ls_conf, ls_closed };
++
++static void fs_scale(void *d, struct wp_fractional_scale_v1 *f, uint32_t s)
++{
++	(void)d, (void)f;
++	if ((int)s == scale120)
++		return;
++	scale120 = (int)s;
++	if (out_w)
++		sized();
++}
++static const struct wp_fractional_scale_v1_listener fs_ls = { fs_scale };
++
++static void surf_make(struct surf *s, int layer)
++{
++	s->s = wl_compositor_create_surface(comp);
++	s->vp = wp_viewporter_get_viewport(viewporter, s->s);
++	s->ls = zwlr_layer_shell_v1_get_layer_surface(shell, s->s, NULL, layer, "nugdesk");
++	zwlr_layer_surface_v1_add_listener(s->ls, &ls_ls, s);
++	zwlr_layer_surface_v1_set_anchor(s->ls, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
++					 ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
++					 (s->front ? 0 : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM));
++	zwlr_layer_surface_v1_set_exclusive_zone(s->ls, -1);
++	if (wl_proxy_get_version((struct wl_proxy *)shell) >= 4)
++		zwlr_layer_surface_v1_set_keyboard_interactivity(s->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++}
++
++/* The output's scale comes once a surface is on it: a black pixel stretched
++ * over it first, so that NugDesk's screen is told its real size. */
++static void scale_wait(void)
++{
++	int fd = shm_file(4);
++	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, 4);
++	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_XRGB8888);
++
++	wl_shm_pool_destroy(pool);
++	close(fd);
++	wl_surface_attach(back.s, b, 0, 0);
++	wl_surface_damage_buffer(back.s, 0, 0, 1, 1);
++	wp_viewport_set_destination(back.vp, out_w, out_h);
++	wl_surface_commit(back.s);
++	wl_display_roundtrip(dpy);
++	wl_display_roundtrip(dpy);	/* (shown, then told) */
++	wl_buffer_destroy(b);
++}
++
++static void *file_map(const char *name, size_t n, off_t len)
++{
++	char p[PATH_MAX];
++	void *m;
++	int fd;
++
++	snprintf(p, sizeof(p), "%s/%s", dir, name);
++	unlink(p);
++	fd = open(p, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
++	if (fd < 0 || ftruncate(fd, len) < 0)
++		die("%s: %s", p, strerror(errno));
++	m = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++	if (m == MAP_FAILED)
++		die("%s: %s", p, strerror(errno));
++	close(fd);
++	return m;
++}
++
++static void machine_make(void)
++{
++	struct sockaddr_un a = { .sun_family = AF_UNIX };
++	const char *run = getenv("XDG_RUNTIME_DIR");
++	char *m;
++
++	if (!run || run[0] != '/')
++		die("XDG_RUNTIME_DIR isn't set");
++	if ((size_t)snprintf(dir, sizeof(dir), "%s/nugdesk", run) >= sizeof(dir) - 1)
++		die("XDG_RUNTIME_DIR is too long");
++	if (mkdir(dir, 0700) < 0 && errno != EEXIST)
++		die("%s: %s", dir, strerror(errno));
++	setenv("NUGDESK_DIR", dir, 1);
++
++	m = file_map("fb0", NWL_INFO_OFF + sizeof(*info), NWL_INFO_OFF + 4096);
++	pix = (uint8_t *)m;
++	info = (struct nwl_info *)(m + NWL_INFO_OFF);
++	info->w = sw;
++	info->h = sh;
++	info->stride = sw;
++	memset(pix, 236, (size_t)sw * sh);	/* (gray, till NugDesk draws) */
++	memset(info->pal, 0x88, sizeof(info->pal));
++	info->magic = NWL_MAGIC;
++	was = need(calloc(sh, sw));
++	cover = need(calloc(sh, sw / 8));
++	kc = file_map("kcursor", 4096, 4096);
++
++	if ((size_t)snprintf(a.sun_path, sizeof(a.sun_path), "%s/display", dir) >= sizeof(a.sun_path))
++		die("XDG_RUNTIME_DIR is too long");
++	unlink(a.sun_path);
++	listen_fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++	if (listen_fd < 0 || bind(listen_fd, (struct sockaddr *)&a, sizeof(a)) < 0 || listen(listen_fd, 8) < 0)
++		die("%s: %s", a.sun_path, strerror(errno));
++}
++
++static pid_t start(char **v)
++{
++	int p[2];
++	pid_t pid;
++
++	if (pipe2(p, O_CLOEXEC) < 0)
++		die("pipe: %s", strerror(errno));
++	pid = fork();
++	if (pid < 0)
++		die("fork: %s", strerror(errno));
++	if (!pid) {
++		sigset_t none;
++
++		sigemptyset(&none);
++		sigprocmask(SIG_SETMASK, &none, NULL);
++		dup2(p[0], 0);
++		/* (the display gone, there's nothing left for it to draw on) */
++		prctl(PR_SET_PDEATHSIG, SIGKILL);
++		execv(v[0], v);
++		fprintf(stderr, "nugdesk-wayland: %s: %s\n", v[0], strerror(errno));
++		_exit(127);
++	}
++	close(p[0]);
++	keys_fd = p[1];
++	fcntl(keys_fd, F_SETFL, O_NONBLOCK);
++	return pid;
++}
++
++int main(int argc, char **argv)
++{
++	static char *dflt[] = { NUGDESK, NULL };
++	struct wl_registry *reg;
++	sigset_t ss;
++	int sig_fd, st = 0;
++	pid_t pid;
++
++	if (!(dpy = wl_display_connect(NULL)))
++		die("no Wayland display");
++	reg = wl_display_get_registry(dpy);
++	wl_registry_add_listener(reg, &reg_ls, NULL);
++	xkb = need(xkb_context_new(0));
++	rep_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
++	wl_display_roundtrip(dpy);
++	if (!comp || !shm || !seat)
++		die("the compositor lacks wl_compositor 4, wl_shm or wl_seat");
++	if (!shell || !viewporter)
++		die("the compositor lacks wlr-layer-shell or viewporter");
++
++	surf_make(&back, ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND);
++	surf_make(&front, ZWLR_LAYER_SHELL_V1_LAYER_TOP);
++	if (fscales)
++		wp_fractional_scale_v1_add_listener(
++			wp_fractional_scale_manager_v1_get_fractional_scale(fscales, back.s), &fs_ls, NULL);
++	ptr_surf = wl_compositor_create_surface(comp);
++	ptr_vp = wp_viewporter_get_viewport(viewporter, ptr_surf);
++	zwlr_layer_surface_v1_set_size(back.ls, 0, 0);
++	wl_surface_commit(back.s);
++	while (!out_w)
++		if (wl_display_dispatch(dpy) < 0)
++			die("the compositor's gone");
++	if (fscales)
++		scale_wait();
++	zwlr_layer_surface_v1_set_size(front.ls, 0, out_h);
++	wl_surface_commit(front.s);
++	wl_display_roundtrip(dpy);
++
++	machine_make();
++	sized();
++
++	sigemptyset(&ss);
++	sigaddset(&ss, SIGCHLD);
++	sigaddset(&ss, SIGTERM);
++	sigaddset(&ss, SIGINT);
++	sigprocmask(SIG_BLOCK, &ss, NULL);
++	signal(SIGPIPE, SIG_IGN);
++	sig_fd = signalfd(-1, &ss, SFD_CLOEXEC | SFD_NONBLOCK);
++	pid = start(argc > 1 ? argv + 1 : dflt);
++
++	for (;;) {
++		struct pollfd p[4 + NCLI];
++		int i, n = ncli, drawn = 0;
++
++		while (wl_display_prepare_read(dpy) < 0)
++			wl_display_dispatch_pending(dpy);
++		wl_display_flush(dpy);
++		p[0] = (struct pollfd){ wl_display_get_fd(dpy), POLLIN, 0 };
++		p[1] = (struct pollfd){ listen_fd, POLLIN, 0 };
++		p[2] = (struct pollfd){ sig_fd, POLLIN, 0 };
++		p[3] = (struct pollfd){ rep_fd, POLLIN, 0 };
++		for (i = 0; i < n; i++)
++			p[4 + i] = (struct pollfd){ cli[i].fd, POLLIN, 0 };
++		if (poll(p, 4 + n, -1) < 0) {
++			wl_display_cancel_read(dpy);
++			if (errno == EINTR)
++				continue;
++			die("poll: %s", strerror(errno));
++		}
++		if (p[0].revents & POLLIN) {
++			if (wl_display_read_events(dpy) < 0)
++				die("the compositor's gone: %s", strerror(errno));
++		} else {
++			wl_display_cancel_read(dpy);
++			if (p[0].revents)
++				die("the compositor's gone");
++		}
++		if (wl_display_dispatch_pending(dpy) < 0)
++			die("the compositor's gone: %s", strerror(wl_display_get_error(dpy)));
++		for (i = n - 1; i >= 0; i--)
++			if (p[4 + i].revents && !cli_read(i, &drawn))
++				cli_drop(i);
++		if (p[1].revents)
++			cli_new();
++		if (p[3].revents) {
++			uint64_t c;
++
++			if (read(rep_fd, &c, sizeof(c)) == sizeof(c))
++				key_type(rep_key);
++		}
++		if (p[2].revents) {
++			struct signalfd_siginfo si;
++
++			while (read(sig_fd, &si, sizeof(si)) == sizeof(si)) {
++				if (si.ssi_signo != SIGCHLD)
++					kill(pid, SIGTERM);
++				else if (waitpid(pid, &st, WNOHANG) == pid) {
++					wl_display_flush(dpy);
++					return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
++				}
++			}
++		}
++		if (drawn)
++			look();
++		else {			/* (one waiting for a buffer, or a frame) */
++			surf_show(&back);
++			surf_show(&front);
++		}
++	}
++}
+diff --git a/wayland/fonts.sh b/wayland/fonts.sh
+new file mode 100644
+index 0000000..55f8832
+--- /dev/null
++++ b/wayland/fonts.sh
+@@ -0,0 +1,17 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
++# nugdesk-fonts.sh's headers, from two files in $1, into $2.
++set -e
++awk 'BEGIN{print "static const unsigned char font6x11[] = {"} /^\t0x[0-9a-f][0-9a-f],/{print $1} END{print "};"}' \
++  "$1/font_6x11.c" > "$2/font6x11.h"
++awk 'BEGIN{print "static const unsigned char font6x13[] = {"}
++     /_X6x13_bits\[\]/{on=1; next}
++     on && /^};/{on=0}
++     on && /^0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f],/{ if (n >= 32*13 && n < 127*13) print "0x" substr($1,3,2) ","; n++ }
++     END{print "};"}' "$1/X6x13.c" > "$2/font6x13.h"
++for f in 6x10 7x14 8x16; do
++  h=${f#*x}
++  awk -v h=$h -v f=$f 'BEGIN{print "static const unsigned char font" f "[] = {"}
++       /^\t0x[0-9a-fA-F][0-9a-fA-F],/{ if (n >= 32*h && n < 127*h) print $1; n++ }
++       END{print "};"}' "$1/font_$f.c" > "$2/font$f.h"
++done
+diff --git a/wayland/mklogo.py b/wayland/mklogo.py
+new file mode 100644
+index 0000000..55e47a3
+--- /dev/null
++++ b/wayland/mklogo.py
+@@ -0,0 +1,17 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++"""mklogo.py IN.pbm OUT.h: the About box's picture (64x64, a plain PBM)."""
++import sys
++
++words = [w for line in open(sys.argv[1]) for w in line.split("#")[0].split()]
++if words[:3] != ["P1", "64", "64"]:
++    sys.exit("mklogo.py: not a plain (P1) PBM of 64x64: " + sys.argv[1])
++bits = "".join(words[3:])
++if len(bits) != 64 * 64:
++    sys.exit("mklogo.py: %d pixels, not %d" % (len(bits), 64 * 64))
++rows = [bits[i:i + 16] for i in range(0, len(bits), 16)]
++with open(sys.argv[2], "w") as f:
++    f.write("static const GR_BITMAP about_logo[64 * 4] = {\n")
++    for i in range(0, len(rows), 4):
++        f.write("\t" + ", ".join("0x%04X" % int(r, 2) for r in rows[i:i + 4]) + ",\n")
++    f.write("};\n")
+diff --git a/wayland/nugwl.c b/wayland/nugwl.c
+new file mode 100644
+index 0000000..ac4c989
+--- /dev/null
++++ b/wayland/nugwl.c
+@@ -0,0 +1,425 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * nugwl.c: what NugDesk asks of the Linux system it's a desktop for, where
++ * on a vintage Mac it asked the machine itself (nugwl.h).
++ */
++#define _GNU_SOURCE
++#include <arpa/inet.h>
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <pwd.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <time.h>
++#include <unistd.h>
++#include <sys/stat.h>
++#include <sys/utsname.h>
++#include <sys/wait.h>
++#include "nugwl.h"
++
++#define SYSTEM	"/bin/nugdesk-system"	/* (compat.c's place for it) */
++
++/* the system's helper, asked to do something; not waited for. (A child of a
++ * child: NugDesk reaps its own, and this isn't one of those it knows.) */
++void nwl_run(const char *what, const char *arg)
++{
++	pid_t p = fork();
++
++	if (p == 0) {
++		if (fork() == 0) {
++			int n = open("/dev/null", O_RDWR);
++
++			setsid();
++			if (n >= 0) {
++				dup2(n, 0);
++				dup2(n, 1);
++			}
++			unsetenv("TERM");
++			execl(SYSTEM, "nugdesk-system", what, arg, (char *)0);
++			_exit(127);
++		}
++		_exit(0);
++	}
++	if (p > 0)
++		while (waitpid(p, NULL, 0) < 0 && errno == EINTR)
++			;
++}
++
++/* ---- the time ---- */
++
++/* seconds since 1970 as a clock on the wall here has them: what a Mac's
++ * own clock keeps, and NugDesk reads */
++time_t nwl_time(time_t *t)
++{
++	time_t now = time(NULL);
++	struct tm tm;
++
++	tzset();			/* (the zone may have been changed) */
++	if (localtime_r(&now, &tm))
++		now += tm.tm_gmtoff;
++	if (t)
++		*t = now;
++	return now;
++}
++
++const char *nwl_zone(void)
++{
++	static char z[40];
++	char b[PATH_MAX], *p;
++	ssize_t n = readlink("/etc/localtime", b, sizeof(b) - 1);
++
++	if (n > 0) {
++		b[n] = 0;
++		if ((p = strstr(b, "zoneinfo/"))) {
++			snprintf(z, sizeof(z), "%s", p + 9);
++			for (p = z; *p; p++)
++				if (*p == '_')
++					*p = ' ';
++			return z;
++		}
++	}
++	return "UTC";
++}
++
++/* ---- the network: is there a way out? ---- */
++
++int nwl_online(void)
++{
++	FILE *f = fopen("/proc/net/route", "r");
++	char l[512], ifn[32];
++	unsigned long dst, gw;
++	int on = 0;
++
++	while (f && !on && fgets(l, sizeof(l), f))
++		if (sscanf(l, "%31s %lx %lx", ifn, &dst, &gw) == 3)
++			on = !dst;
++	if (f)
++		fclose(f);
++	if (!on && (f = fopen("/proc/net/ipv6_route", "r"))) {
++		while (!on && fgets(l, sizeof(l), f))
++			on = !strncmp(l, "00000000000000000000000000000000 00 ", 36) && !strstr(l, " lo\n");
++		fclose(f);
++	}
++	return on;
++}
++
++/* ---- About ---- */
++
++static void first_line(const char *path, char *o, size_t n)
++{
++	FILE *f = fopen(path, "r");
++
++	o[0] = 0;
++	if (f) {
++		if (!fgets(o, n, f))
++			o[0] = 0;
++		o[strcspn(o, "\n")] = 0;
++		fclose(f);
++	}
++}
++
++/* "key<sep> value" of a file, its quotes taken off */
++static void value_of(const char *path, const char *key, char sep, char *o, size_t n)
++{
++	FILE *f = fopen(path, "r");
++	char l[512], *v;
++	size_t k = strlen(key);
++
++	o[0] = 0;
++	while (f && fgets(l, sizeof(l), f)) {
++		if (strncmp(l, key, k) || !(v = strchr(l + k, sep)) || strspn(l + k, " \t") != (size_t)(v - l) - k)
++			continue;
++		v += 1 + strspn(v + 1, " \t\"");
++		v[strcspn(v, "\"\n")] = 0;
++		snprintf(o, n, "%s", v);
++		break;
++	}
++	if (f)
++		fclose(f);
++}
++
++/* NugDesk's fonts are ASCII */
++static void ascii(char *s)
++{
++	char *o = s;
++
++	for (; *s; s++)
++		if ((unsigned char)*s >= ' ' && (unsigned char)*s < 127)
++			*o++ = *s;
++	*o = 0;
++}
++
++/* the About box's lines, all but the last (how long it's run) */
++void nwl_about(char (*l)[60], int w, int h)
++{
++	struct utsname u;
++	char b[160], *p;
++	unsigned long total, avail;
++
++	value_of("/etc/os-release", "PRETTY_NAME", '=', b, sizeof(b));
++	ascii(b);
++	snprintf(l[0], 60, "%s", b[0] ? b : "Linux");
++	snprintf(l[1], 60, "Desktop: NugDesk, from Nugget Linux");
++	snprintf(l[2], 60, "by Sean Malseed (Action Retro)");
++
++	first_line("/sys/class/dmi/id/product_name", b, sizeof(b));
++	if (!b[0])
++		first_line("/proc/device-tree/model", b, sizeof(b));
++	ascii(b);
++	uname(&u);
++	snprintf(l[3], 60, "Computer: %.48s", b[0] ? b : u.machine);
++
++	value_of("/proc/cpuinfo", "model name", ':', b, sizeof(b));
++	while ((p = strstr(b, "(R)")) || (p = strstr(b, "(r)")))
++		memmove(p, p + 3, strlen(p + 3) + 1);
++	while ((p = strstr(b, "(TM)")) || (p = strstr(b, "(tm)")))
++		memmove(p, p + 4, strlen(p + 4) + 1);
++	if ((p = strstr(b, " @ ")))
++		*p = 0;
++	ascii(b);
++	snprintf(l[4], 60, "Processor: %.47s", b[0] ? b : u.machine);
++
++	value_of("/proc/meminfo", "MemTotal", ':', b, sizeof(b));
++	total = strtoul(b, NULL, 10) / 1024;
++	value_of("/proc/meminfo", "MemAvailable", ':', b, sizeof(b));
++	avail = strtoul(b, NULL, 10) / 1024;
++	snprintf(l[5], 60, "Memory: %lu MB, %lu MB free", total, avail);
++	snprintf(l[6], 60, "Screen: %d x %d, 256 colors", w, h);
++	snprintf(l[7], 60, "System: Linux %.45s", u.release);
++}
++
++/* ---- the user's shell, as a terminal starts it ---- */
++
++void nwl_shell(void)
++{
++	const char *s = getenv("SHELL"), *e;
++	struct passwd *pw;
++	char a[64];
++
++	if (!s || access(s, X_OK))
++		s = (pw = getpwuid(getuid())) && pw->pw_shell[0] ? pw->pw_shell : "/bin/sh";
++	e = strrchr(s, '/');
++	snprintf(a, sizeof(a), "-%s", e ? e + 1 : s);
++	execl(s, a, (char *)0);
++	execl("/bin/sh", "-sh", (char *)0);
++}
++
++/* ---- the system's programs (desktop entries), for the Apps menu ---- */
++
++static struct prog { char name[32], id[120]; signed char cat; char *term; } progs[NWL_PROGS];
++static int nprogs;
++static long long progs_seen = -1;
++
++/* a desktop entry's category, as one of NugDesk's Apps menu's */
++static int prog_cat(const char *cats, const char *const *names, int n)
++{
++	static const struct { const char *word, *menu; } map[] = {
++		{ "Game", "Games" }, { "Development", "Developer" }, { "Graphics", "Graphics" },
++		{ "AudioVideo", "Sound & Video" }, { "Audio", "Sound & Video" }, { "Video", "Sound & Video" },
++		{ "Office", "Office" }, { "Network", "Internet" }, { "Education", "Education" },
++		{ "Settings", "System" }, { "System", "System" }, { "Utility", "Utilities" },
++	};
++	size_t i;
++	int k;
++
++	for (i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
++		size_t l = strlen(map[i].word);
++		const char *p = cats;
++
++		for (; (p = strstr(p, map[i].word)); p += l)
++			if ((p == cats || p[-1] == ';') && (!p[l] || p[l] == ';'))
++				for (k = 0; k < n; k++)
++					if (!strcmp(names[k], map[i].menu))
++						return k;
++	}
++	return -1;
++}
++
++/* in a ;-list? (the desktop's names: XDG_CURRENT_DESKTOP, a :-list) */
++static int for_us(const char *list)
++{
++	const char *d = getenv("XDG_CURRENT_DESKTOP");
++	char b[200], *t, *s;
++
++	snprintf(b, sizeof(b), "%s", d ? d : "");
++	for (t = strtok_r(b, ":", &s); t; t = strtok_r(NULL, ":", &s)) {
++		const char *p = list;
++		size_t l = strlen(t);
++
++		for (; (p = strstr(p, t)); p += l)
++			if ((p == list || p[-1] == ';') && (!p[l] || p[l] == ';'))
++				return 1;
++	}
++	return 0;
++}
++
++static void prog_add(const char *path, const char *id, const char *const *names, int n)
++{
++	FILE *f;
++	char l[1024], name[200] = "", cats[300] = "", type[32] = "", ex[400] = "", *o;
++	int in = 0, hide = 0, term = 0, i;
++
++	for (i = 0; i < nprogs; i++)
++		if (!strcmp(progs[i].id, id))
++			return;			/* (one nearer the user's goes first) */
++	if (nprogs == NWL_PROGS || strlen(id) >= sizeof(progs[0].id) || !(f = fopen(path, "r")))
++		return;
++	while (fgets(l, sizeof(l), f)) {
++		char *v;
++
++		l[strcspn(l, "\r\n")] = 0;
++		if (l[0] == '[') {
++			if (in)
++				break;
++			in = !strcmp(l, "[Desktop Entry]");
++			continue;
++		}
++		if (!in || !(v = strchr(l, '=')))
++			continue;
++		*v++ = 0;
++		v += strspn(v, " \t");
++		while (v > l + 1 && strlen(l) && (l[strlen(l) - 1] == ' ' || l[strlen(l) - 1] == '\t'))
++			l[strlen(l) - 1] = 0;
++		if (!strcmp(l, "Name"))
++			snprintf(name, sizeof(name), "%s", v);
++		else if (!strcmp(l, "Type"))
++			snprintf(type, sizeof(type), "%s", v);
++		else if (!strcmp(l, "Categories"))
++			snprintf(cats, sizeof(cats), "%s", v);
++		else if (!strcmp(l, "Exec"))
++			snprintf(ex, sizeof(ex), "%s", v);
++		else if (!strcmp(l, "Terminal"))
++			term = !strcmp(v, "true");
++		else if (!strcmp(l, "NoDisplay") || !strcmp(l, "Hidden"))
++			hide |= !strcmp(v, "true");
++		else if (!strcmp(l, "OnlyShowIn"))
++			hide |= !for_us(v);
++		else if (!strcmp(l, "NotShowIn"))
++			hide |= for_us(v);
++	}
++	fclose(f);
++	ascii(name);
++	if (strcmp(type, "Application"))
++		hide = 1;
++	/* (one that's hidden is kept too, with no name: it hides another's) */
++	snprintf(progs[nprogs].name, sizeof(progs[0].name), "%s", hide ? "" : name);
++	strcpy(progs[nprogs].id, id);
++	progs[nprogs].cat = prog_cat(cats, names, n);
++	free(progs[nprogs].term);
++	progs[nprogs].term = NULL;
++	if (term) {			/* (NugTerm's: its command, less the files it'd take) */
++		for (o = ex, i = 0; ex[i]; i++)
++			if (ex[i] != '%' || !ex[i + 1])
++				*o++ = ex[i];
++			else if (ex[++i] == '%')
++				*o++ = '%';
++		*o = 0;
++		progs[nprogs].term = strdup(ex);
++	}
++	nprogs++;
++}
++
++static void progs_dirs(void (*k)(const char *dir, void *a), void *a)
++{
++	const char *h = getenv("XDG_DATA_HOME"), *d = getenv("XDG_DATA_DIRS");
++	char b[2048], p[PATH_MAX], *t, *s;
++
++	if (h && *h)
++		snprintf(p, sizeof(p), "%s/applications", h);
++	else
++		snprintf(p, sizeof(p), "%s/.local/share/applications", getenv("HOME") ? getenv("HOME") : "");
++	k(p, a);
++	snprintf(b, sizeof(b), "%s", d && *d ? d : "/usr/local/share:/usr/share");
++	for (t = strtok_r(b, ":", &s); t; t = strtok_r(NULL, ":", &s)) {
++		snprintf(p, sizeof(p), "%s/applications", t);
++		k(p, a);
++	}
++}
++
++static void dir_time(const char *dir, void *a)
++{
++	struct stat st;
++
++	if (stat(dir, &st) == 0)
++		*(long long *)a = *(long long *)a * 31 + st.st_mtim.tv_sec * 1000LL + st.st_mtim.tv_nsec / 1000000 + 1;
++}
++
++static void dir_progs(const char *dir, void *a)
++{
++	DIR *d = opendir(dir);
++	struct dirent *de;
++
++	while (d && (de = readdir(d))) {
++		char p[PATH_MAX];
++		size_t l = strlen(de->d_name);
++
++		if (l < 9 || strcmp(de->d_name + l - 8, ".desktop"))
++			continue;
++		if ((size_t)snprintf(p, sizeof(p), "%s/%s", dir, de->d_name) < sizeof(p))
++			prog_add(p, de->d_name, ((const char *const *)((void **)a)[0]), *(int *)((void **)a)[1]);
++	}
++	if (d)
++		closedir(d);
++}
++
++/* how many there are (looked for again if any's been put in or taken out);
++ * names: the Apps menu's categories */
++int nwl_progs(const char *const *names, int n)
++{
++	long long now = 0;
++	void *a[2] = { (void *)names, &n };
++
++	progs_dirs(dir_time, &now);
++	if (now != progs_seen) {
++		progs_seen = now;
++		nprogs = 0;
++		progs_dirs(dir_progs, a);
++	}
++	return nprogs;
++}
++
++const char *nwl_prog_name(int i) { return i >= 0 && i < nprogs ? progs[i].name : ""; }
++int nwl_prog_cat(int i) { return i >= 0 && i < nprogs ? progs[i].cat : -1; }
++
++/* a terminal program's command (NULL: it opens windows of its own) */
++const char *nwl_prog_term(int i) { return i >= 0 && i < nprogs ? progs[i].term : NULL; }
++
++void nwl_prog_run(int i)
++{
++	if (i >= 0 && i < nprogs)
++		nwl_run("launch", progs[i].id);
++}
++
++/* ---- a folder deep down ---- */
++
++/*
++ * NugDesk's paths have room for 120 characters or so, a Mac's disk never
++ * needing more. A folder whose path is longer is called by a link to it,
++ * in /tmp/.deep: its name the path's own, hashed, so it's the same each time
++ * (a shortcut to something in it still finds it).
++ */
++void nwl_deep(char *dir, size_t room)
++{
++	char b[NAME_MAX], full[PATH_MAX];
++	unsigned long long h = 1469598103934665603ULL;
++	const char *p;
++
++	if (!nwl_place(dir, full, sizeof(full)))
++		return;
++	for (p = full; *p; p++)
++		h = (h ^ (unsigned char)*p) * 1099511628211ULL;
++	snprintf(b, sizeof(b), "/tmp/.deep/%016llx", h);
++	if (strlen(b) >= room)
++		return;
++	mkdir("/tmp/.deep", 0700);
++	{
++		char at[PATH_MAX];
++
++		if (nwl_place(b, at, sizeof(at)) && (symlink(full, at) == 0 || errno == EEXIST))
++			strcpy(dir, b);
++	}
++}
+diff --git a/wayland/nugwl.h b/wayland/nugwl.h
+new file mode 100644
+index 0000000..b75744d
+--- /dev/null
++++ b/wayland/nugwl.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* nugwl.h: the Linux system under NugDesk on Wayland (nugwl.c, compat.c) */
++#ifndef NUGWL_H
++#define NUGWL_H
++#include <stddef.h>
++#include <time.h>
++
++#define NWL_PROGS	160		/* the system's programs, at most */
++
++struct nwl_info;
++struct nwl_info *nwl_info(void);	/* what's shared with the display (nwl.h) */
++void nwl_run(const char *what, const char *arg);	/* nugdesk-system, asked */
++time_t nwl_time(time_t *t);		/* now, by a clock on the wall here */
++const char *nwl_zone(void);		/* the time zone's name */
++int nwl_online(void);			/* there's a way out to the network */
++void nwl_about(char (*l)[60], int w, int h);	/* the About box's first 8 lines */
++void nwl_shell(void);			/* (in a terminal's child) the user's shell */
++int nwl_progs(const char *const *cats, int n);
++const char *nwl_prog_name(int i);	/* ("": a hidden one) */
++int nwl_prog_cat(int i);
++const char *nwl_prog_term(int i);	/* (a terminal program's command, or NULL) */
++void nwl_prog_run(int i);
++void nwl_deep(char *dir, size_t room);	/* a long path, by a short name */
++/* where one of NugDesk's places really is (1), or 0 */
++int nwl_place(const char *p, char *out, size_t n);
++#endif
+diff --git a/wayland/nwl.h b/wayland/nwl.h
+new file mode 100644
+index 0000000..4f7cd61
+--- /dev/null
++++ b/wayland/nwl.h
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * nwl.h: what the Wayland port's two halves share.
++ *
++ * NugDesk and its apps draw on /dev/fb0 and read /dev/input, /dev/kcursor
++ * and the console. Under Wayland none of those are theirs, so the port gives
++ * them stand-ins of the same shape and leaves the programs as they are:
++ *
++ *   display.c   nugdesk-wayland, the "machine": a Wayland client that shows
++ *               the screen file, and sends the pointer and the keys
++ *   compat.c    linked into NugDesk and its apps: open("/dev/fb0") and the
++ *               rest land on the stand-ins (the linker's --wrap)
++ *
++ * The screen file is $NUGDESK_DIR/fb0: the pixels from its start, a byte
++ * each (nugpal8.h's palette), and struct nwl_info at NWL_INFO_OFF, where
++ * the NeXT's and the 68030 Macs' framebuffers have their blank counter
++ * (nugapp.c's NEXTFB_VBL_OFF), so its first long is that counter.
++ */
++#ifndef NWL_H
++#define NWL_H
++
++#include <stdint.h>
++
++#define NWL_INFO_OFF	0x01000000
++#define NWL_MAGIC	0x4e574c31	/* "NWL1" */
++#define NWL_RECTS	24
++
++struct nwl_rect { int16_t x0, y0, x1, y1; };
++
++struct nwl_info {
++	volatile unsigned long vbl;	/* blanks so far, 60 a second (compat.c's) */
++	uint32_t magic;
++	uint32_t w, h, stride;		/* the screen: pixels, rows, bytes a row */
++	volatile uint32_t mods;		/* 1 Shift, 4 Control, 8 Alt or Super */
++	volatile uint32_t pal_seq;	/* one more at each new palette */
++	uint8_t pal[256][3];
++	/*
++	 * What NugDesk has over its desktop: the menu bar's height, then what
++	 * goes above everything (an open menu), then its windows. The display
++	 * puts these above Linux programs' windows when they should be.
++	 */
++	volatile uint32_t rect_seq;	/* odd while they're being written */
++	uint32_t front_seq;		/* one more as a window comes to the front */
++	int16_t bar_h;
++	int16_t nmenu, nwin;
++	struct nwl_rect menu[4], win[NWL_RECTS];
++};
++
++/* The display's socket, $NUGDESK_DIR/display: a connection's first byte
++ * says what it is. */
++#define NWL_MICE	'm'	/* /dev/input/mice: PS/2 packets to the client */
++#define NWL_KEYS	'k'	/* /dev/input/event0: struct input_event */
++#define NWL_POKE	'p'	/* from the client: a byte when it may have drawn */
++
++/* to nugdesk-sound: what's still to play, let go (/dev/pcm's ioctl) */
++#define NWL_DROP	"\x80nugdesk: drop\x80"
++
++#endif
+diff --git a/wayland/protocols/wlr-foreign-toplevel-management-unstable-v1.xml b/wayland/protocols/wlr-foreign-toplevel-management-unstable-v1.xml
+new file mode 100644
+index 0000000..1081337
+--- /dev/null
++++ b/wayland/protocols/wlr-foreign-toplevel-management-unstable-v1.xml
+@@ -0,0 +1,270 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wlr_foreign_toplevel_management_unstable_v1">
++  <copyright>
++    Copyright © 2018 Ilia Bozhinov
++
++    Permission to use, copy, modify, distribute, and sell this
++    software and its documentation for any purpose is hereby granted
++    without fee, provided that the above copyright notice appear in
++    all copies and that both that copyright notice and this permission
++    notice appear in supporting documentation, and that the name of
++    the copyright holders not be used in advertising or publicity
++    pertaining to distribution of the software without specific,
++    written prior permission.  The copyright holders make no
++    representations about the suitability of this software for any
++    purpose.  It is provided "as is" without express or implied
++    warranty.
++
++    THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
++    SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
++    FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
++    SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
++    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
++    AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
++    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
++    THIS SOFTWARE.
++  </copyright>
++
++  <interface name="zwlr_foreign_toplevel_manager_v1" version="3">
++    <description summary="list and control opened apps">
++      The purpose of this protocol is to enable the creation of taskbars
++      and docks by providing them with a list of opened applications and
++      letting them request certain actions on them, like maximizing, etc.
++
++      After a client binds the zwlr_foreign_toplevel_manager_v1, each opened
++      toplevel window will be sent via the toplevel event
++    </description>
++
++    <event name="toplevel">
++      <description summary="a toplevel has been created">
++        This event is emitted whenever a new toplevel window is created. It
++        is emitted for all toplevels, regardless of the app that has created
++        them.
++
++        All initial details of the toplevel(title, app_id, states, etc.) will
++        be sent immediately after this event via the corresponding events in
++        zwlr_foreign_toplevel_handle_v1.
++      </description>
++      <arg name="toplevel" type="new_id" interface="zwlr_foreign_toplevel_handle_v1"/>
++    </event>
++
++    <request name="stop">
++      <description summary="stop sending events">
++        Indicates the client no longer wishes to receive events for new toplevels.
++        However the compositor may emit further toplevel_created events, until
++        the finished event is emitted.
++
++        The client must not send any more requests after this one.
++      </description>
++    </request>
++
++    <event name="finished">
++      <description summary="the compositor has finished with the toplevel manager">
++        This event indicates that the compositor is done sending events to the
++        zwlr_foreign_toplevel_manager_v1. The server will destroy the object
++        immediately after sending this request, so it will become invalid and
++        the client should free any resources associated with it.
++      </description>
++    </event>
++  </interface>
++
++  <interface name="zwlr_foreign_toplevel_handle_v1" version="3">
++    <description summary="an opened toplevel">
++      A zwlr_foreign_toplevel_handle_v1 object represents an opened toplevel
++      window. Each app may have multiple opened toplevels.
++
++      Each toplevel has a list of outputs it is visible on, conveyed to the
++      client with the output_enter and output_leave events.
++    </description>
++
++    <event name="title">
++      <description summary="title change">
++        This event is emitted whenever the title of the toplevel changes.
++      </description>
++      <arg name="title" type="string"/>
++    </event>
++
++    <event name="app_id">
++      <description summary="app-id change">
++        This event is emitted whenever the app-id of the toplevel changes.
++      </description>
++      <arg name="app_id" type="string"/>
++    </event>
++
++    <event name="output_enter">
++      <description summary="toplevel entered an output">
++        This event is emitted whenever the toplevel becomes visible on
++        the given output. A toplevel may be visible on multiple outputs.
++      </description>
++      <arg name="output" type="object" interface="wl_output"/>
++    </event>
++
++    <event name="output_leave">
++      <description summary="toplevel left an output">
++        This event is emitted whenever the toplevel stops being visible on
++        the given output. It is guaranteed that an entered-output event
++        with the same output has been emitted before this event.
++      </description>
++      <arg name="output" type="object" interface="wl_output"/>
++    </event>
++
++    <request name="set_maximized">
++      <description summary="requests that the toplevel be maximized">
++        Requests that the toplevel be maximized. If the maximized state actually
++        changes, this will be indicated by the state event.
++      </description>
++    </request>
++
++    <request name="unset_maximized">
++      <description summary="requests that the toplevel be unmaximized">
++        Requests that the toplevel be unmaximized. If the maximized state actually
++        changes, this will be indicated by the state event.
++      </description>
++    </request>
++
++    <request name="set_minimized">
++      <description summary="requests that the toplevel be minimized">
++        Requests that the toplevel be minimized. If the minimized state actually
++        changes, this will be indicated by the state event.
++      </description>
++    </request>
++
++    <request name="unset_minimized">
++      <description summary="requests that the toplevel be unminimized">
++        Requests that the toplevel be unminimized. If the minimized state actually
++        changes, this will be indicated by the state event.
++      </description>
++    </request>
++
++    <request name="activate">
++      <description summary="activate the toplevel">
++        Request that this toplevel be activated on the given seat.
++        There is no guarantee the toplevel will be actually activated.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat"/>
++    </request>
++
++    <enum name="state">
++      <description summary="types of states on the toplevel">
++        The different states that a toplevel can have. These have the same meaning
++        as the states with the same names defined in xdg-toplevel
++      </description>
++
++      <entry name="maximized"  value="0" summary="the toplevel is maximized"/>
++      <entry name="minimized"  value="1" summary="the toplevel is minimized"/>
++      <entry name="activated"  value="2" summary="the toplevel is active"/>
++      <entry name="fullscreen" value="3" summary="the toplevel is fullscreen" since="2"/>
++    </enum>
++
++    <event name="state">
++      <description summary="the toplevel state changed">
++        This event is emitted immediately after the zlw_foreign_toplevel_handle_v1
++        is created and each time the toplevel state changes, either because of a
++        compositor action or because of a request in this protocol.
++      </description>
++
++      <arg name="state" type="array"/>
++    </event>
++
++    <event name="done">
++      <description summary="all information about the toplevel has been sent">
++        This event is sent after all changes in the toplevel state have been
++        sent.
++
++        This allows changes to the zwlr_foreign_toplevel_handle_v1 properties
++        to be seen as atomic, even if they happen via multiple events.
++      </description>
++    </event>
++
++    <request name="close">
++      <description summary="request that the toplevel be closed">
++        Send a request to the toplevel to close itself. The compositor would
++        typically use a shell-specific method to carry out this request, for
++        example by sending the xdg_toplevel.close event. However, this gives
++        no guarantees the toplevel will actually be destroyed. If and when
++        this happens, the zwlr_foreign_toplevel_handle_v1.closed event will
++        be emitted.
++      </description>
++    </request>
++
++    <request name="set_rectangle">
++      <description summary="the rectangle which represents the toplevel">
++        The rectangle of the surface specified in this request corresponds to
++        the place where the app using this protocol represents the given toplevel.
++        It can be used by the compositor as a hint for some operations, e.g
++        minimizing. The client is however not required to set this, in which
++        case the compositor is free to decide some default value.
++
++        If the client specifies more than one rectangle, only the last one is
++        considered.
++
++        The dimensions are given in surface-local coordinates.
++        Setting width=height=0 removes the already-set rectangle.
++      </description>
++
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="x" type="int"/>
++      <arg name="y" type="int"/>
++      <arg name="width" type="int"/>
++      <arg name="height" type="int"/>
++    </request>
++
++    <enum name="error">
++      <entry name="invalid_rectangle" value="0"
++        summary="the provided rectangle is invalid"/>
++    </enum>
++
++    <event name="closed">
++      <description summary="this toplevel has been destroyed">
++        This event means the toplevel has been destroyed. It is guaranteed there
++        won't be any more events for this zwlr_foreign_toplevel_handle_v1. The
++        toplevel itself becomes inert so any requests will be ignored except the
++        destroy request.
++      </description>
++    </event>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the zwlr_foreign_toplevel_handle_v1 object">
++        Destroys the zwlr_foreign_toplevel_handle_v1 object.
++
++        This request should be called either when the client does not want to
++        use the toplevel anymore or after the closed event to finalize the
++        destruction of the object.
++      </description>
++    </request>
++
++    <!-- Version 2 additions -->
++
++    <request name="set_fullscreen" since="2">
++      <description summary="request that the toplevel be fullscreened">
++        Requests that the toplevel be fullscreened on the given output. If the
++        fullscreen state and/or the outputs the toplevel is visible on actually
++        change, this will be indicated by the state and output_enter/leave
++        events.
++
++        The output parameter is only a hint to the compositor. Also, if output
++        is NULL, the compositor should decide which output the toplevel will be
++        fullscreened on, if at all.
++      </description>
++      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
++    </request>
++
++    <request name="unset_fullscreen" since="2">
++      <description summary="request that the toplevel be unfullscreened">
++        Requests that the toplevel be unfullscreened. If the fullscreen state
++        actually changes, this will be indicated by the state event.
++      </description>
++    </request>
++
++    <!-- Version 3 additions -->
++
++    <event name="parent" since="3">
++      <description summary="parent change">
++        This event is emitted whenever the parent of the toplevel changes.
++
++        No event is emitted when the parent handle is destroyed by the client.
++      </description>
++      <arg name="parent" type="object" interface="zwlr_foreign_toplevel_handle_v1" allow-null="true"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/wayland/protocols/wlr-layer-shell-unstable-v1.xml b/wayland/protocols/wlr-layer-shell-unstable-v1.xml
+new file mode 100644
+index 0000000..d62fd51
+--- /dev/null
++++ b/wayland/protocols/wlr-layer-shell-unstable-v1.xml
+@@ -0,0 +1,390 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wlr_layer_shell_unstable_v1">
++  <copyright>
++    Copyright © 2017 Drew DeVault
++
++    Permission to use, copy, modify, distribute, and sell this
++    software and its documentation for any purpose is hereby granted
++    without fee, provided that the above copyright notice appear in
++    all copies and that both that copyright notice and this permission
++    notice appear in supporting documentation, and that the name of
++    the copyright holders not be used in advertising or publicity
++    pertaining to distribution of the software without specific,
++    written prior permission.  The copyright holders make no
++    representations about the suitability of this software for any
++    purpose.  It is provided "as is" without express or implied
++    warranty.
++
++    THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
++    SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
++    FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
++    SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
++    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
++    AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
++    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
++    THIS SOFTWARE.
++  </copyright>
++
++  <interface name="zwlr_layer_shell_v1" version="4">
++    <description summary="create surfaces that are layers of the desktop">
++      Clients can use this interface to assign the surface_layer role to
++      wl_surfaces. Such surfaces are assigned to a "layer" of the output and
++      rendered with a defined z-depth respective to each other. They may also be
++      anchored to the edges and corners of a screen and specify input handling
++      semantics. This interface should be suitable for the implementation of
++      many desktop shell components, and a broad number of other applications
++      that interact with the desktop.
++    </description>
++
++    <request name="get_layer_surface">
++      <description summary="create a layer_surface from a surface">
++        Create a layer surface for an existing surface. This assigns the role of
++        layer_surface, or raises a protocol error if another role is already
++        assigned.
++
++        Creating a layer surface from a wl_surface which has a buffer attached
++        or committed is a client error, and any attempts by a client to attach
++        or manipulate a buffer prior to the first layer_surface.configure call
++        must also be treated as errors.
++
++        After creating a layer_surface object and setting it up, the client
++        must perform an initial commit without any buffer attached.
++        The compositor will reply with a layer_surface.configure event.
++        The client must acknowledge it and is then allowed to attach a buffer
++        to map the surface.
++
++        You may pass NULL for output to allow the compositor to decide which
++        output to use. Generally this will be the one that the user most
++        recently interacted with.
++
++        Clients can specify a namespace that defines the purpose of the layer
++        surface.
++      </description>
++      <arg name="id" type="new_id" interface="zwlr_layer_surface_v1"/>
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
++      <arg name="layer" type="uint" enum="layer" summary="layer to add this surface to"/>
++      <arg name="namespace" type="string" summary="namespace for the layer surface"/>
++    </request>
++
++    <enum name="error">
++      <entry name="role" value="0" summary="wl_surface has another role"/>
++      <entry name="invalid_layer" value="1" summary="layer value is invalid"/>
++      <entry name="already_constructed" value="2" summary="wl_surface has a buffer attached or committed"/>
++    </enum>
++
++    <enum name="layer">
++      <description summary="available layers for surfaces">
++        These values indicate which layers a surface can be rendered in. They
++        are ordered by z depth, bottom-most first. Traditional shell surfaces
++        will typically be rendered between the bottom and top layers.
++        Fullscreen shell surfaces are typically rendered at the top layer.
++        Multiple surfaces can share a single layer, and ordering within a
++        single layer is undefined.
++      </description>
++
++      <entry name="background" value="0"/>
++      <entry name="bottom" value="1"/>
++      <entry name="top" value="2"/>
++      <entry name="overlay" value="3"/>
++    </enum>
++
++    <!-- Version 3 additions -->
++
++    <request name="destroy" type="destructor" since="3">
++      <description summary="destroy the layer_shell object">
++        This request indicates that the client will not use the layer_shell
++        object any more. Objects that have been created through this instance
++        are not affected.
++      </description>
++    </request>
++  </interface>
++
++  <interface name="zwlr_layer_surface_v1" version="4">
++    <description summary="layer metadata interface">
++      An interface that may be implemented by a wl_surface, for surfaces that
++      are designed to be rendered as a layer of a stacked desktop-like
++      environment.
++
++      Layer surface state (layer, size, anchor, exclusive zone,
++      margin, interactivity) is double-buffered, and will be applied at the
++      time wl_surface.commit of the corresponding wl_surface is called.
++
++      Attaching a null buffer to a layer surface unmaps it.
++
++      Unmapping a layer_surface means that the surface cannot be shown by the
++      compositor until it is explicitly mapped again. The layer_surface
++      returns to the state it had right after layer_shell.get_layer_surface.
++      The client can re-map the surface by performing a commit without any
++      buffer attached, waiting for a configure event and handling it as usual.
++    </description>
++
++    <request name="set_size">
++      <description summary="sets the size of the surface">
++        Sets the size of the surface in surface-local coordinates. The
++        compositor will display the surface centered with respect to its
++        anchors.
++
++        If you pass 0 for either value, the compositor will assign it and
++        inform you of the assignment in the configure event. You must set your
++        anchor to opposite edges in the dimensions you omit; not doing so is a
++        protocol error. Both values are 0 by default.
++
++        Size is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="width" type="uint"/>
++      <arg name="height" type="uint"/>
++    </request>
++
++    <request name="set_anchor">
++      <description summary="configures the anchor point of the surface">
++        Requests that the compositor anchor the surface to the specified edges
++        and corners. If two orthogonal edges are specified (e.g. 'top' and
++        'left'), then the anchor point will be the intersection of the edges
++        (e.g. the top left corner of the output); otherwise the anchor point
++        will be centered on that edge, or in the center if none is specified.
++
++        Anchor is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="anchor" type="uint" enum="anchor"/>
++    </request>
++
++    <request name="set_exclusive_zone">
++      <description summary="configures the exclusive geometry of this surface">
++        Requests that the compositor avoids occluding an area with other
++        surfaces. The compositor's use of this information is
++        implementation-dependent - do not assume that this region will not
++        actually be occluded.
++
++        A positive value is only meaningful if the surface is anchored to one
++        edge or an edge and both perpendicular edges. If the surface is not
++        anchored, anchored to only two perpendicular edges (a corner), anchored
++        to only two parallel edges or anchored to all edges, a positive value
++        will be treated the same as zero.
++
++        A positive zone is the distance from the edge in surface-local
++        coordinates to consider exclusive.
++
++        Surfaces that do not wish to have an exclusive zone may instead specify
++        how they should interact with surfaces that do. If set to zero, the
++        surface indicates that it would like to be moved to avoid occluding
++        surfaces with a positive exclusive zone. If set to -1, the surface
++        indicates that it would not like to be moved to accommodate for other
++        surfaces, and the compositor should extend it all the way to the edges
++        it is anchored to.
++
++        For example, a panel might set its exclusive zone to 10, so that
++        maximized shell surfaces are not shown on top of it. A notification
++        might set its exclusive zone to 0, so that it is moved to avoid
++        occluding the panel, but shell surfaces are shown underneath it. A
++        wallpaper or lock screen might set their exclusive zone to -1, so that
++        they stretch below or over the panel.
++
++        The default value is 0.
++
++        Exclusive zone is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="zone" type="int"/>
++    </request>
++
++    <request name="set_margin">
++      <description summary="sets a margin from the anchor point">
++        Requests that the surface be placed some distance away from the anchor
++        point on the output, in surface-local coordinates. Setting this value
++        for edges you are not anchored to has no effect.
++
++        The exclusive zone includes the margin.
++
++        Margin is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="top" type="int"/>
++      <arg name="right" type="int"/>
++      <arg name="bottom" type="int"/>
++      <arg name="left" type="int"/>
++    </request>
++
++    <enum name="keyboard_interactivity">
++      <description summary="types of keyboard interaction possible for a layer shell surface">
++        Types of keyboard interaction possible for layer shell surfaces. The
++        rationale for this is twofold: (1) some applications are not interested
++        in keyboard events and not allowing them to be focused can improve the
++        desktop experience; (2) some applications will want to take exclusive
++        keyboard focus.
++      </description>
++
++      <entry name="none" value="0">
++        <description summary="no keyboard focus is possible">
++          This value indicates that this surface is not interested in keyboard
++          events and the compositor should never assign it the keyboard focus.
++
++          This is the default value, set for newly created layer shell surfaces.
++
++          This is useful for e.g. desktop widgets that display information or
++          only have interaction with non-keyboard input devices.
++        </description>
++      </entry>
++      <entry name="exclusive" value="1">
++        <description summary="request exclusive keyboard focus">
++          Request exclusive keyboard focus if this surface is above the shell surface layer.
++
++          For the top and overlay layers, the seat will always give
++          exclusive keyboard focus to the top-most layer which has keyboard
++          interactivity set to exclusive. If this layer contains multiple
++          surfaces with keyboard interactivity set to exclusive, the compositor
++          determines the one receiving keyboard events in an implementation-
++          defined manner. In this case, no guarantee is made when this surface
++          will receive keyboard focus (if ever).
++
++          For the bottom and background layers, the compositor is allowed to use
++          normal focus semantics.
++
++          This setting is mainly intended for applications that need to ensure
++          they receive all keyboard events, such as a lock screen or a password
++          prompt.
++        </description>
++      </entry>
++      <entry name="on_demand" value="2" since="4">
++        <description summary="request regular keyboard focus semantics">
++          This requests the compositor to allow this surface to be focused and
++          unfocused by the user in an implementation-defined manner. The user
++          should be able to unfocus this surface even regardless of the layer
++          it is on.
++
++          Typically, the compositor will want to use its normal mechanism to
++          manage keyboard focus between layer shell surfaces with this setting
++          and regular toplevels on the desktop layer (e.g. click to focus).
++          Nevertheless, it is possible for a compositor to require a special
++          interaction to focus or unfocus layer shell surfaces (e.g. requiring
++          a click even if focus follows the mouse normally, or providing a
++          keybinding to switch focus between layers).
++
++          This setting is mainly intended for desktop shell components (e.g.
++          panels) that allow keyboard interaction. Using this option can allow
++          implementing a desktop shell that can be fully usable without the
++          mouse.
++        </description>
++      </entry>
++    </enum>
++
++    <request name="set_keyboard_interactivity">
++      <description summary="requests keyboard events">
++        Set how keyboard events are delivered to this surface. By default,
++        layer shell surfaces do not receive keyboard events; this request can
++        be used to change this.
++
++        This setting is inherited by child surfaces set by the get_popup
++        request.
++
++        Layer surfaces receive pointer, touch, and tablet events normally. If
++        you do not want to receive them, set the input region on your surface
++        to an empty region.
++
++        Keyboard interactivity is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="keyboard_interactivity" type="uint" enum="keyboard_interactivity"/>
++    </request>
++
++    <request name="get_popup">
++      <description summary="assign this layer_surface as an xdg_popup parent">
++        This assigns an xdg_popup's parent to this layer_surface.  This popup
++        should have been created via xdg_surface::get_popup with the parent set
++        to NULL, and this request must be invoked before committing the popup's
++        initial state.
++
++        See the documentation of xdg_popup for more details about what an
++        xdg_popup is and how it is used.
++      </description>
++      <arg name="popup" type="object" interface="xdg_popup"/>
++    </request>
++
++    <request name="ack_configure">
++      <description summary="ack a configure event">
++        When a configure event is received, if a client commits the
++        surface in response to the configure event, then the client
++        must make an ack_configure request sometime before the commit
++        request, passing along the serial of the configure event.
++
++        If the client receives multiple configure events before it
++        can respond to one, it only has to ack the last configure event.
++
++        A client is not required to commit immediately after sending
++        an ack_configure request - it may even ack_configure several times
++        before its next surface commit.
++
++        A client may send multiple ack_configure requests before committing, but
++        only the last request sent before a commit indicates which configure
++        event the client really is responding to.
++      </description>
++      <arg name="serial" type="uint" summary="the serial from the configure event"/>
++    </request>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the layer_surface">
++        This request destroys the layer surface.
++      </description>
++    </request>
++
++    <event name="configure">
++      <description summary="suggest a surface change">
++        The configure event asks the client to resize its surface.
++
++        Clients should arrange their surface for the new states, and then send
++        an ack_configure request with the serial sent in this configure event at
++        some point before committing the new surface.
++
++        The client is free to dismiss all but the last configure event it
++        received.
++
++        The width and height arguments specify the size of the window in
++        surface-local coordinates.
++
++        The size is a hint, in the sense that the client is free to ignore it if
++        it doesn't resize, pick a smaller size (to satisfy aspect ratio or
++        resize in steps of NxM pixels). If the client picks a smaller size and
++        is anchored to two opposite anchors (e.g. 'top' and 'bottom'), the
++        surface will be centered on this axis.
++
++        If the width or height arguments are zero, it means the client should
++        decide its own window dimension.
++      </description>
++      <arg name="serial" type="uint"/>
++      <arg name="width" type="uint"/>
++      <arg name="height" type="uint"/>
++    </event>
++
++    <event name="closed">
++      <description summary="surface should be closed">
++        The closed event is sent by the compositor when the surface will no
++        longer be shown. The output may have been destroyed or the user may
++        have asked for it to be removed. Further changes to the surface will be
++        ignored. The client should destroy the resource after receiving this
++        event, and create a new surface if they so choose.
++      </description>
++    </event>
++
++    <enum name="error">
++      <entry name="invalid_surface_state" value="0" summary="provided surface state is invalid"/>
++      <entry name="invalid_size" value="1" summary="size is invalid"/>
++      <entry name="invalid_anchor" value="2" summary="anchor bitfield is invalid"/>
++      <entry name="invalid_keyboard_interactivity" value="3" summary="keyboard interactivity is invalid"/>
++    </enum>
++
++    <enum name="anchor" bitfield="true">
++      <entry name="top" value="1" summary="the top edge of the anchor rectangle"/>
++      <entry name="bottom" value="2" summary="the bottom edge of the anchor rectangle"/>
++      <entry name="left" value="4" summary="the left edge of the anchor rectangle"/>
++      <entry name="right" value="8" summary="the right edge of the anchor rectangle"/>
++    </enum>
++
++    <!-- Version 2 additions -->
++
++    <request name="set_layer" since="2">
++      <description summary="change the layer of the surface">
++        Change the layer that the surface is rendered on.
++
++        Layer is double-buffered, see wl_surface.commit.
++      </description>
++      <arg name="layer" type="uint" enum="zwlr_layer_shell_v1.layer" summary="layer to move this surface to"/>
++    </request>
++  </interface>
++</protocol>
+diff --git a/wayland/session/labwc/rc.xml b/wayland/session/labwc/rc.xml
+new file mode 100644
+index 0000000..d252fec
+--- /dev/null
++++ b/wayland/session/labwc/rc.xml
+@@ -0,0 +1,50 @@
++<?xml version="1.0"?>
++<!-- labwc for a NugDesk session: a Mac's windows, its keys left to NugDesk -->
++<labwc_config>
++  <core>
++    <decoration>server</decoration>
++    <gap>4</gap>
++  </core>
++  <placement>
++    <policy>cascade</policy>
++    <cascadeOffset x="24" y="24" />
++  </placement>
++  <theme>
++    <name>NugDesk</name>
++    <titlebar>
++      <layout>close:max</layout>
++      <showTitle>yes</showTitle>
++    </titlebar>
++    <cornerRadius>0</cornerRadius>
++    <dropShadows>no</dropShadows>
++    <font place="ActiveWindow"><name>sans</name><size>9</size><weight>bold</weight></font>
++    <font place="InactiveWindow"><name>sans</name><size>9</size><weight>bold</weight></font>
++    <font place="MenuItem"><name>sans</name><size>9</size></font>
++    <font place="OnScreenDisplay"><name>sans</name><size>9</size></font>
++  </theme>
++  <focus>
++    <followMouse>no</followMouse>
++    <raiseOnFocus>yes</raiseOnFocus>
++  </focus>
++  <keyboard>
++    <numlock>on</numlock>
++    <repeatRate>25</repeatRate>
++    <repeatDelay>600</repeatDelay>
++    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
++    <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
++    <keybind key="A-F4"><action name="Close" /></keybind>
++    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="/usr/libexec/nugdesk/nugdesk-system volume-up" /></keybind>
++    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="/usr/libexec/nugdesk/nugdesk-system volume-down" /></keybind>
++    <keybind key="XF86AudioMute"><action name="Execute" command="/usr/libexec/nugdesk/nugdesk-system volume-mute" /></keybind>
++    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="/usr/libexec/nugdesk/nugdesk-system brightness-up" /></keybind>
++    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="/usr/libexec/nugdesk/nugdesk-system brightness-down" /></keybind>
++  </keyboard>
++  <mouse>
++    <doubleClickTime>500</doubleClickTime>
++    <default />
++    <!-- (a title bar double-clicked: rolled up, as a Mac's) -->
++    <context name="Title">
++      <mousebind button="Left" action="DoubleClick"><action name="ToggleShade" /></mousebind>
++    </context>
++  </mouse>
++</labwc_config>
+diff --git a/wayland/session/nugdesk-portals.conf b/wayland/session/nugdesk-portals.conf
+new file mode 100644
+index 0000000..27c797e
+--- /dev/null
++++ b/wayland/session/nugdesk-portals.conf
+@@ -0,0 +1,5 @@
++[preferred]
++default=gtk
++org.freedesktop.impl.portal.ScreenCast=wlr
++org.freedesktop.impl.portal.Screenshot=wlr
++org.freedesktop.impl.portal.Secret=gnome-keyring
+diff --git a/wayland/session/nugdesk-session b/wayland/session/nugdesk-session
+new file mode 100755
+index 0000000..fb2709d
+--- /dev/null
++++ b/wayland/session/nugdesk-session
+@@ -0,0 +1,15 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
++# A NugDesk session: labwc, with NugDesk as its desktop. What a login
++# screen starts (nugdesk.desktop).
++export XDG_SESSION_TYPE=wayland
++export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-NugDesk:wlroots}"
++export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-NugDesk}"
++here="${NUGDESK_LIBEXEC:-/usr/libexec/nugdesk}"
++share="${NUGDESK_SHARE:-/usr/share/nugdesk}"
++
++# the user's own labwc settings for it, if there are any
++conf="${XDG_CONFIG_HOME:-$HOME/.config}/nugdesk/labwc"
++[ -f "$conf/rc.xml" ] || conf="$share/labwc"
++
++exec labwc -C "$conf" -s "$here/nugdesk-shell"
+diff --git a/wayland/session/nugdesk-session.target b/wayland/session/nugdesk-session.target
+new file mode 100644
+index 0000000..b3b9a12
+--- /dev/null
++++ b/wayland/session/nugdesk-session.target
+@@ -0,0 +1,7 @@
++# SPDX-License-Identifier: GPL-2.0-only
++[Unit]
++Description=NugDesk session
++BindsTo=graphical-session.target
++Before=graphical-session.target
++Wants=graphical-session-pre.target
++After=graphical-session-pre.target
+diff --git a/wayland/session/nugdesk-shell b/wayland/session/nugdesk-shell
+new file mode 100755
+index 0000000..cb9abb4
+--- /dev/null
++++ b/wayland/session/nugdesk-shell
+@@ -0,0 +1,55 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
++# NugDesk itself, in a labwc session: its places made ready, then run until
++# Log Out (which ends the session). Started again if it crashes.
++here="${NUGDESK_LIBEXEC:-/usr/libexec/nugdesk}"
++export NUGDESK_DIR="$XDG_RUNTIME_DIR/nugdesk"
++export NUGDESK_HD="${NUGDESK_HD:-$HOME}"
++export NUGDESK_PREFS="${XDG_CONFIG_HOME:-$HOME/.config}/nugdesk"
++export NUGDESK_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/nugdesk-apps"
++export NUGDESK_DEEP="${XDG_STATE_HOME:-$HOME/.local/state}/nugdesk/deep"
++export NUGDESK_RAM="$NUGDESK_DIR/tmp"
++export NUGDESK_BUTTONS="$NUGDESK_DIR/buttons"
++trash="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"
++export NUGDESK_TRASH="$trash/files"
++
++umask 077
++mkdir -p "$NUGDESK_DIR" "$NUGDESK_RAM" "$NUGDESK_PREFS" "$NUGDESK_DEEP" \
++	"$trash/files" "$trash/info" "${XDG_CACHE_HOME:-$HOME/.cache}"
++[ -p "$NUGDESK_BUTTONS" ] || mkfifo "$NUGDESK_BUTTONS"
++umask 022
++# (its first time: the folders everyone has)
++command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
++
++# the rest of the session: its services, and what the system adds to it
++if [ -z "$NUGDESK_BARE" ] && command -v systemctl >/dev/null; then
++	systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP \
++		XDG_SESSION_TYPE XDG_SESSION_DESKTOP 2>/dev/null
++	systemctl --user start nugdesk-session.target 2>/dev/null
++fi
++"$here/nugdesk-system" fit-screens
++for f in /etc/xdg/nugdesk/autostart "${XDG_CONFIG_HOME:-$HOME/.config}/nugdesk/autostart"; do
++	[ -x "$f" ] && "$f" &
++done
++
++cd "$HOME" || cd /
++tries=0
++while [ "$tries" -lt 5 ]; do
++	started=$(date +%s)
++	: > "$NUGDESK_RAM/.nugdesk"	# (who had the screen: no one does now)
++	"$here/nugdesk-wayland" "${NUGDESK_PROG:-$here/nugdesk}"
++	st=$?
++	[ "$st" -eq 0 ] && break
++	# (labwc gone: the session's over)
++	[ -n "$LABWC_PID" ] && ! kill -0 "$LABWC_PID" 2>/dev/null && exit 1
++	echo "nugdesk-shell: NugDesk ended with $st" >&2
++	# (running a while before it: not stuck crashing)
++	if [ $(($(date +%s) - started)) -gt 60 ]; then tries=0; fi
++	tries=$((tries + 1))
++	sleep 1
++done
++
++if [ -z "$NUGDESK_BARE" ] && command -v systemctl >/dev/null; then
++	systemctl --user stop nugdesk-session.target 2>/dev/null
++fi
++[ -n "$LABWC_PID" ] && kill "$LABWC_PID"
+diff --git a/wayland/session/nugdesk-system b/wayland/session/nugdesk-system
+new file mode 100755
+index 0000000..73a0793
+--- /dev/null
++++ b/wayland/session/nugdesk-system
+@@ -0,0 +1,87 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
++# What NugDesk asks of the system: nugdesk-system WHAT [ARG]
++
++# the volume, as NugDesk has it: 0 (none) to 7
++level() {
++	wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null |
++		awk '/MUTED/ { print 0; exit } { v = int($2 * 7 + .5); print v > 7 ? 7 : v }'
++}
++
++# NugDesk told (its bar's speaker, the box it shows): v+N, v-N, b+, b-
++tell() {
++	[ -p "$NUGDESK_BUTTONS" ] || NUGDESK_BUTTONS="$XDG_RUNTIME_DIR/nugdesk/buttons"
++	[ -p "$NUGDESK_BUTTONS" ] && echo "$1" 1<>"$NUGDESK_BUTTONS"
++}
++
++case "$1" in
++restart) exec systemctl reboot ;;
++shutdown) exec systemctl poweroff ;;
++volume)
++	case "$2" in
++	0) exec wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 ;;
++	[1-7])
++		wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
++		exec wpctl set-volume @DEFAULT_AUDIO_SINK@ $((($2 * 100 + 3) / 7))%
++		;;
++	esac
++	;;
++volume-tell)
++	# (the sound server may be starting still)
++	for _ in 1 2 3 4 5 6 7 8 9 10; do
++		v=$(level)
++		[ -n "$v" ] && break
++		sleep 1
++	done
++	tell "v=${v:-0}"
++	;;
++volume-up)
++	wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
++	wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 7%+
++	tell "v+$(level)"
++	;;
++volume-down)
++	wpctl set-volume @DEFAULT_AUDIO_SINK@ 7%-
++	tell "v-$(level)"
++	;;
++volume-mute)
++	wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
++	tell "v-$(level)"
++	;;
++brightness-up) brightnessctl -q set 8%+ && tell "b+" ;;
++brightness-down) brightnessctl -q set 8%- && tell "b-" ;;
++network)
++	if command -v nmtui >/dev/null; then exec nmtui; fi
++	echo "There's no nmtui here to set the network with."
++	echo "(press Return)"
++	read -r _
++	;;
++launch)
++	# (by its desktop entry's name: the first of the data folders with one)
++	IFS=:
++	for d in ${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
++		[ -f "$d/applications/$2" ] && exec gio launch "$d/applications/$2"
++	done
++	exit 1
++	;;
++open) exec gio open "$2" ;;
++empty-trash)
++	[ -d "$NUGDESK_TRASH" ] || exit 1
++	find "$NUGDESK_TRASH" -mindepth 1 -delete
++	st=$?
++	find "$NUGDESK_TRASH/../info" -mindepth 1 -name '*.trashinfo' -delete
++	exit $st
++	;;
++fit-screens)
++	# a screen with very small pixels: everything on it twice as big
++	command -v wlr-randr >/dev/null || exit 0
++	wlr-randr | awk '
++		/^[^ ]/ { out = $1 }
++		/current/ { split($1, m, "x"); if (m[1] >= 2880 && m[2] >= 1600) print out }' |
++		while read -r o; do wlr-randr --output "$o" --scale 2; done
++	;;
++*)
++	echo "nugdesk-system: $1?" >&2
++	exit 2
++	;;
++esac
+diff --git a/wayland/session/nugdesk.desktop b/wayland/session/nugdesk.desktop
+new file mode 100644
+index 0000000..28c96e6
+--- /dev/null
++++ b/wayland/session/nugdesk.desktop
+@@ -0,0 +1,6 @@
++[Desktop Entry]
++Name=NugDesk
++Comment=A classic Mac style desktop, from Nugget Linux
++Exec=/usr/libexec/nugdesk/nugdesk-session
++Type=Application
++DesktopNames=NugDesk;wlroots
+diff --git a/wayland/session/theme/close.xbm b/wayland/session/theme/close.xbm
+new file mode 100644
+index 0000000..fbc2d03
+--- /dev/null
++++ b/wayland/session/theme/close.xbm
+@@ -0,0 +1,5 @@
++#define close_width 11
++#define close_height 11
++static unsigned char close_bits[] = {
++ 0xff, 0x07, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04,
++ 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0xff, 0x07 };
+diff --git a/wayland/session/theme/max.xbm b/wayland/session/theme/max.xbm
+new file mode 100644
+index 0000000..2b3d3a4
+--- /dev/null
++++ b/wayland/session/theme/max.xbm
+@@ -0,0 +1,5 @@
++#define max_width 11
++#define max_height 11
++static unsigned char max_bits[] = {
++ 0xff, 0x07, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04,
++ 0x7f, 0x04, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0xff, 0x07 };
+diff --git a/wayland/session/theme/max_toggled.xbm b/wayland/session/theme/max_toggled.xbm
+new file mode 100644
+index 0000000..2b3d3a4
+--- /dev/null
++++ b/wayland/session/theme/max_toggled.xbm
+@@ -0,0 +1,5 @@
++#define max_width 11
++#define max_height 11
++static unsigned char max_bits[] = {
++ 0xff, 0x07, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04, 0x41, 0x04,
++ 0x7f, 0x04, 0x01, 0x04, 0x01, 0x04, 0x01, 0x04, 0xff, 0x07 };
+diff --git a/wayland/session/theme/themerc b/wayland/session/theme/themerc
+new file mode 100644
+index 0000000..ca4667b
+--- /dev/null
++++ b/wayland/session/theme/themerc
+@@ -0,0 +1,32 @@
++# NugDesk's windows, for labwc: a white title bar, black lines (its "Plain")
++border.width: 1
++padding.height: 3
++titlebar.height: 20
++window.button.width: 20
++window.button.height: 14
++window.active.border.color: #000000
++window.inactive.border.color: #808080
++window.active.title.bg: Solid
++window.active.title.bg.color: #dddddd
++window.inactive.title.bg: Solid
++window.inactive.title.bg.color: #ffffff
++window.active.titlebar.separator.color: #000000
++window.inactive.titlebar.separator.color: #808080
++window.active.title.bg.color: #dddddd
++window.inactive.title.bg.color: #ffffff
++window.active.label.text.color: #000000
++window.inactive.label.text.color: #808080
++window.label.text.justify: center
++window.active.button.unpressed.image.color: #000000
++window.inactive.button.unpressed.image.color: #ffffff
++menu.border.width: 1
++menu.border.color: #000000
++menu.items.bg.color: #ffffff
++menu.items.text.color: #000000
++menu.items.active.bg.color: #000080
++menu.items.active.text.color: #ffffff
++menu.separator.color: #808080
++osd.bg.color: #ffffff
++osd.border.color: #000000
++osd.border.width: 1
++osd.label.text.color: #000000
+diff --git a/wayland/sound.c b/wayland/sound.c
+new file mode 100644
+index 0000000..008a780
+--- /dev/null
++++ b/wayland/sound.c
+@@ -0,0 +1,156 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * nugdesk-sound: a vintage Mac's sound, played by this system's.
++ *
++ *   nugdesk-sound pcm|notes	(its stdin: a packet socket from compat.c)
++ *
++ * One for each program that plays something: /dev/pcm's samples (8-bit
++ * unsigned, 22,257 a second), or /dev/sound's notes (struct note), made
++ * into samples here. What's played is kept until it's due, so the program
++ * never waits; a packet of NWL_DROP (the ioctl's) lets go what's still to
++ * play. Connected to the sound server only while there's something playing.
++ */
++#include <errno.h>
++#include <poll.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include <pulse/simple.h>
++#include "nwl.h"
++
++#define RATE	22257
++#define CAP	(RATE * 6)		/* (six seconds: more than that's let go) */
++#define CHUNK	(RATE / 50)
++
++struct note { uint16_t hz, hz2, ms; uint8_t vol, flags; };	/* nugapp.h's nug_note */
++
++static uint8_t q[CAP];
++static int qh, qn;			/* what's to play: from qh, qn of them */
++static int notes;
++static double phase;
++
++static void put(uint8_t s)
++{
++	if (qn < CAP)
++		q[(qh + qn++) % CAP] = s;
++}
++
++static void drop(pa_simple *pa)
++{
++	qn = 0;
++	phase = 0;
++	if (pa)
++		pa_simple_flush(pa, NULL);
++}
++
++/* a note: a square wave, its corners a little rounded; a glide, its pitch
++ * moving from hz to hz2 */
++static void play(const struct note *n, pa_simple *pa)
++{
++	int len = n->ms * RATE / 1000, i;
++
++	if (n->hz == 0xffff) {
++		drop(pa);
++		return;
++	}
++	for (i = 0; i < len; i++) {
++		double hz = n->hz2 ? n->hz + (double)(n->hz2 - n->hz) * i / len : n->hz;
++		double edge = 6 * hz / RATE, v;
++		int fade = i < 32 ? i : len - i < 64 ? (len - i) / 2 : 32;
++
++		if (!n->hz) {			/* (a rest) */
++			put(0x80);
++			continue;
++		}
++		phase += hz / RATE;
++		phase -= (int)phase;
++		v = phase < .5 ? 1 : -1;
++		if (phase < edge)
++			v = -1 + 2 * phase / edge;
++		else if (phase >= .5 && phase < .5 + edge)
++			v = 1 - 2 * (phase - .5) / edge;
++		if (n->flags & 1)		/* (a pluck: it dies away) */
++			v *= (double)(len - i) / len;
++		put(0x80 + (int)(v * n->vol * fade / 32 / 4));
++	}
++}
++
++static int take(pa_simple *pa, int ms)	/* (0: the program's gone) */
++{
++	static uint8_t b[262144];
++	struct pollfd p = { 0, POLLIN, 0 };
++	ssize_t n;
++
++	while (poll(&p, 1, ms) > 0) {
++		n = read(0, b, sizeof(b));
++		if (n < 0 && (errno == EINTR || errno == EAGAIN))
++			continue;
++		if (n <= 0)
++			return 0;
++		if (n == sizeof(NWL_DROP) && !memcmp(b, NWL_DROP, n))
++			drop(pa);
++		else if (notes) {
++			struct note t;
++			ssize_t i;
++
++			for (i = 0; i + (ssize_t)sizeof(t) <= n; i += sizeof(t)) {
++				memcpy(&t, b + i, sizeof(t));
++				play(&t, pa);
++			}
++		} else {
++			ssize_t i;
++
++			for (i = 0; i < n; i++)
++				put(b[i]);
++		}
++		ms = 0;
++	}
++	return 1;
++}
++
++int main(int argc, char **argv)
++{
++	static const pa_sample_spec ss = { PA_SAMPLE_U8, RATE, 1 };
++	/* (60 ms of it there at most: a sound's heard as it's made) */
++	static const pa_buffer_attr at = { (uint32_t)-1, RATE * 60 / 1000, CHUNK, (uint32_t)-1, (uint32_t)-1 };
++	pa_simple *pa = NULL;
++	int there = 1;
++
++	notes = argc > 1 && !strcmp(argv[1], "notes");
++	while (there || qn) {
++		uint8_t b[CHUNK];
++		int i;
++
++		if (!qn && pa) {		/* (all played: let it sound out, then go) */
++			there = take(pa, 2000);
++			if (!qn) {
++				pa_simple_free(pa);
++				pa = NULL;
++			}
++		} else if (there)
++			there = take(pa, qn ? 0 : -1);
++		if (!qn)
++			continue;
++		if (!pa && !(pa = pa_simple_new(NULL, "NugDesk", PA_STREAM_PLAYBACK, NULL,
++						notes ? "Notes" : "Sounds", &ss, NULL, &at, NULL))) {
++			drop(NULL);		/* (no sound here) */
++			continue;
++		}
++		for (i = 0; i < CHUNK; i++) {
++			b[i] = qn ? q[qh] : 0x80;
++			if (qn)
++				qh = (qh + 1) % CAP, qn--;
++		}
++		if (pa_simple_write(pa, b, sizeof(b), NULL) < 0) {
++			pa_simple_free(pa);
++			pa = NULL;
++			drop(NULL);
++		}
++	}
++	if (pa) {
++		pa_simple_drain(pa, NULL);
++		pa_simple_free(pa);
++	}
++	return 0;
++}
+diff --git a/wayland/test/session.sh b/wayland/test/session.sh
+new file mode 100644
+index 0000000..1c33b06
+--- /dev/null
++++ b/wayland/test/session.sh
+@@ -0,0 +1,55 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-only
++# session.sh LIBEXEC SHARE [SHOT.png]: the NugDesk session run on a screen
++# that isn't there (labwc's headless one), by a script: an app opened, a
++# command typed in NugTerm, then Log Out. Fails if the command didn't run, the
++# session didn't end by itself, or the screen (with grim) was blank.
++set -u
++libexec=$1 share=$2 shot=${3:-}
++t=$(mktemp -d -p /var/tmp)	# (/tmp is where NugDesk sees its own files)
++mkdir -m700 "$t/run" "$t/home"
++cat > "$t/script" <<'X'
++wait 1000
++open Calculator
++wait 1000
++open NugTerm
++wait 1500
++key uname -m > typed\n
++wait 4000
++move 21 9
++down
++up
++wait 500
++move 40 152
++down
++up
++wait 1000
++X
++export HOME=$t/home XDG_RUNTIME_DIR=$t/run SHELL=/bin/sh
++export XDG_CONFIG_HOME=$t/home/.config XDG_DATA_HOME=$t/home/.local/share
++export XDG_CACHE_HOME=$t/home/.cache XDG_STATE_HOME=$t/home/.local/state
++export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
++export NUGDESK_LIBEXEC=$libexec NUGDESK_SHARE=$share NUGDESK_APPS=$libexec/apps
++export NUGDESK_SYSTEM=$libexec/nugdesk-system NUGDESK_SOUND=$libexec/nugdesk-sound
++export NUGDESK_BARE=1 NUGDESK_SCRIPT=$t/script
++unset WAYLAND_DISPLAY DISPLAY LABWC_PID
++
++timeout 45 "$libexec/nugdesk-session" > "$t/log" 2>&1 &
++session=$!
++for _ in $(seq 50); do
++	sleep .5
++	[ -s "$t/home/typed" ] && break
++done
++colors=
++if command -v grim > /dev/null; then
++	WAYLAND_DISPLAY=$(cd "$t/run" && ls | grep -m1 '^wayland-[0-9]*$') grim -t ppm "$t/shot.ppm" &&
++		colors=$(tail -c +16 "$t/shot.ppm" | od -An -v -tx1 -w3 | sort -u | wc -l)
++	[ -z "$shot" ] || WAYLAND_DISPLAY=$(cd "$t/run" && ls | grep -m1 '^wayland-[0-9]*$') grim "$shot"
++fi
++wait $session
++st=$?
++echo "session.sh: ended with $st; typed: $(cat "$t/home/typed" 2> /dev/null); colors on the screen: ${colors:-not looked}"
++if [ $st -ne 0 ] || [ "$(cat "$t/home/typed" 2> /dev/null)" != "$(uname -m)" ] || [ "${colors:-99}" -lt 8 ]; then
++	cat "$t/log"
++	exit 1
++fi

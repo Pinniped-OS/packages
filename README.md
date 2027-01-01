@@ -278,6 +278,21 @@ These packages set no default applications. Which media formats `plank-player`
 plays depends on the codec libraries an image installs: Fedora's free ffmpeg
 leaves out patented codecs such as H.264.
 
+## NugDesk
+
+For Nanophoca, the classic Mac style image (factory#442).
+
+| Package | Installs | Source |
+| --- | --- | --- |
+| [`nugdesk`](nugdesk/) | NugDesk, [Nugget Linux](https://github.com/ActionRetro/nugget-linux)'s desktop, with twelve of its apps and games, as a Wayland session on labwc: `nugdesk.desktop`, a labwc configuration and theme, and the programs in `/usr/libexec/nugdesk/` | A commit of the `nugdesk` branch; there are no releases |
+
+Nugget Linux runs on vintage Macs and draws on the framebuffer. The two
+patches here port its desktop to Wayland, and connect it to the system's
+clock, network, sound, Trash, programs and power. Apps whose artwork can't be
+passed on, and three that only draw right on a big-endian machine, are left
+out; the spec lists them. The build runs the whole session on a headless
+screen, on each architecture.
+
 ## On-screen console keyboard
 
 [`buffybox`](buffybox/) builds `buffyboard` from postmarketOS's BuffyBox 3.6.0,
