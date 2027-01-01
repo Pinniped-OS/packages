@@ -914,10 +914,10 @@ index 0000000..f13019f
 +}
 diff --git a/wayland/display.c b/wayland/display.c
 new file mode 100644
-index 0000000..e6bc0d3
+index 0000000..6f7f9e6
 --- /dev/null
 +++ b/wayland/display.c
-@@ -0,0 +1,1268 @@
+@@ -0,0 +1,1289 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * nugdesk-wayland: the machine NugDesk runs on, as a Wayland client.
@@ -1918,7 +1918,7 @@ index 0000000..e6bc0d3
 +static void layout(void)
 +{
 +	const char *e = getenv("NUGDESK_SCALE"), *z = getenv("NUGDESK_SIZE");
-+	int fixed = sw > 0;
++	int fixed = was != NULL;	/* (NugDesk has it) */
 +
 +	pw = (out_w * scale120 + 60) / 120;
 +	ph = (out_h * scale120 + 60) / 120;
@@ -1955,6 +1955,7 @@ index 0000000..e6bc0d3
 +	all_dirty();
 +	surf_show(&back);
 +	surf_show(&front);
++	ptr_shape(1);
 +}
 +
 +static void ls_conf(void *d, struct zwlr_layer_surface_v1 *l, uint32_t serial, uint32_t w, uint32_t h)
@@ -1994,6 +1995,25 @@ index 0000000..e6bc0d3
 +	zwlr_layer_surface_v1_set_exclusive_zone(s->ls, -1);
 +	if (wl_proxy_get_version((struct wl_proxy *)shell) >= 4)
 +		zwlr_layer_surface_v1_set_keyboard_interactivity(s->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++}
++
++/* The output's scale comes once a surface is on it: a black pixel stretched
++ * over it first, so that NugDesk's screen is told its real size. */
++static void scale_wait(void)
++{
++	int fd = shm_file(4);
++	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, 4);
++	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_XRGB8888);
++
++	wl_shm_pool_destroy(pool);
++	close(fd);
++	wl_surface_attach(back.s, b, 0, 0);
++	wl_surface_damage_buffer(back.s, 0, 0, 1, 1);
++	wp_viewport_set_destination(back.vp, out_w, out_h);
++	wl_surface_commit(back.s);
++	wl_display_roundtrip(dpy);
++	wl_display_roundtrip(dpy);	/* (shown, then told) */
++	wl_buffer_destroy(b);
 +}
 +
 +static void *file_map(const char *name, size_t n, off_t len)
@@ -2109,7 +2129,8 @@ index 0000000..e6bc0d3
 +	while (!out_w)
 +		if (wl_display_dispatch(dpy) < 0)
 +			die("the compositor's gone");
-+	wl_display_roundtrip(dpy);	/* (its scale, if it says one) */
++	if (fscales)
++		scale_wait();
 +	zwlr_layer_surface_v1_set_size(front.ls, 0, out_h);
 +	wl_surface_commit(front.s);
 +	wl_display_roundtrip(dpy);
