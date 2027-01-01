@@ -119,7 +119,10 @@ export LDFLAGS="$LDFLAGS -s"
 %make_install -C wayland PREFIX=%{_prefix} LOGO=%{SOURCE10}
 
 %check
-desktop-file-validate %{buildroot}%{_datadir}/wayland-sessions/nugdesk.desktop
+# (DesktopNames belongs in a session's file, but the validator only knows
+# those of programs)
+grep -v '^DesktopNames=' %{buildroot}%{_datadir}/wayland-sessions/nugdesk.desktop > session.desktop
+desktop-file-validate session.desktop
 # The apps still end with their marker, or the desktop wouldn't list them
 for app in %{buildroot}%{_libexecdir}/nugdesk/apps/*; do
     test "$(tail -c 8 "$app")" = NUGAPP1
