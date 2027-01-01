@@ -1,0 +1,1043 @@
+diff --git a/userland/nugapp/chuckapuck.c b/userland/nugapp/chuckapuck.c
+index 3a03d46..4bbf919 100644
+--- a/userland/nugapp/chuckapuck.c
++++ b/userland/nugapp/chuckapuck.c
+@@ -1071,10 +1071,10 @@ static void render(int x0, int y0, int x1, int y1)
+ 
+ 				beam_clear(win_row0 + t_y0, win_row0 + t_y0 + t_h);
+ 				b0 = beam();
+-				nug_bits(win, t_x0, t_y0, t_w, t_h, tilebuf, NUG_COPY);
++				nug_bits_bytes(win, t_x0, t_y0, t_w, t_h, tilebuf, NUG_COPY);
+ 				beam_took(b0, t_h);
+ 			} else
+-				nug_bits(win, t_x0, t_y0, t_w, t_h, tilebuf, NUG_COPY);
++				nug_bits_bytes(win, t_x0, t_y0, t_w, t_h, tilebuf, NUG_COPY);
+ 		}
+ }
+ 
+diff --git a/userland/nugapp/nugapp.c b/userland/nugapp/nugapp.c
+index 22d1de2..aed7100 100644
+--- a/userland/nugapp/nugapp.c
++++ b/userland/nugapp/nugapp.c
+@@ -2642,6 +2642,25 @@ void nug_bits(int win, int x, int y, int w, int h, const unsigned short *bits, i
+ 
+ static void bits_stride(int win, int x, int y, int w, int h, const unsigned short *bits, int stride, int how);
+ 
++void nug_bits_bytes(int win, int x, int y, int w, int h, const void *bits, int how)
++{
++#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++	static unsigned short t[NP_MAX / 2];	/* (some rows at a time, made words) */
++	const unsigned char *b = bits;
++	int words = (w + 15) / 16, rows = words > 0 ? (int)(sizeof(t) / 2) / words : 0, r, i;
++
++	for (r = 0; rows && r < h; r += rows) {
++		int k = h - r < rows ? h - r : rows;
++
++		for (i = 0; i < k * words; i++, b += 2)
++			t[i] = (unsigned short)(b[0] << 8 | b[1]);
++		nug_bits(win, x, y + r, w, k, t, how);
++	}
++#else
++	nug_bits(win, x, y, w, h, bits, how);
++#endif
++}
++
+ void nug_bits_stride(int win, int x, int y, int w, int h, const unsigned short *bits, int stride, int how)
+ {
+ 	bits_stride(win, x, y, w, h, bits, stride, how);
+diff --git a/userland/nugapp/nugapp.h b/userland/nugapp/nugapp.h
+index 45704ea..c055af5 100644
+--- a/userland/nugapp/nugapp.h
++++ b/userland/nugapp/nugapp.h
+@@ -110,6 +110,9 @@ void nug_fill_pat(int win, int x0, int y0, int x1, int y1, const unsigned char p
+ void nug_frame(int win, int x0, int y0, int x1, int y1);	/* a black outline */
+ void nug_text(int win, int x, int y, int font, int color, const char *s, int n);
+ void nug_bits(int win, int x, int y, int w, int h, const unsigned short *bits, int how);
++/* as nug_bits, of a picture drawn a byte at a time, each row's leftmost
++ * byte first (a big-endian machine's words are just that) */
++void nug_bits_bytes(int win, int x, int y, int w, int h, const void *bits, int how);
+ /* as nug_bits, its rows stride words apart (a part of a bigger bitmap) */
+ void nug_bits_stride(int win, int x, int y, int w, int h, const unsigned short *bits, int stride, int how);
+ void nug_scroll(int win, int x0, int y0, int x1, int y1, int dx, int dy);
+diff --git a/userland/nugapp/nugmud.c b/userland/nugapp/nugmud.c
+index 41d1dba..1e9e3a5 100644
+--- a/userland/nugapp/nugmud.c
++++ b/userland/nugapp/nugmud.c
+@@ -388,7 +388,7 @@ static void render_cells(unsigned short *bmw, const char *t, const unsigned char
+ 		return;
+ #endif
+ 	if (cfg.dark) {		/* (a long at a time: rows are whole words, so even) */
+-		unsigned long *l = (unsigned long *)bm;
++		unsigned int *l = (unsigned int *)bm;	/* (32 bits) */
+ 
+ 		for (i = total >> 2; i; i--, l++)
+ 			*l = ~*l;
+@@ -402,7 +402,7 @@ static void draw_cells(int w, int x, int y, const char *t, const unsigned char *
+ 	if (n <= 0 || w < 0)
+ 		return;
+ 	render_cells(bm, t, a, n, caret);
+-	nug_bits(w, x, y, n * FW, FH, bm, NUG_COPY);
++	nug_bits_bytes(w, x, y, n * FW, FH, bm, NUG_COPY);
+ }
+ 
+ /* the desktop's fixed font, whole cells (the status line) */
+@@ -683,7 +683,7 @@ static void text_rows(int r0, int r1)
+ 		return;
+ 	}
+ #endif
+-	nug_bits(win, MX, oy0 + r0 * FH, cols * FW, (r1 - r0) * FH, tb, NUG_COPY);
++	nug_bits_bytes(win, MX, oy0 + r0 * FH, cols * FW, (r1 - r0) * FH, tb, NUG_COPY);
+ }
+ 
+ #define BAR_Y0	(MFH + 2)
+diff --git a/userland/nugdesk.c b/userland/nugdesk.c
+index e4357ca..ff98db0 100644
+--- a/userland/nugdesk.c
++++ b/userland/nugdesk.c
+@@ -126,6 +126,16 @@ typedef unsigned short GR_BITMAP;
+ #include "aboutlogo.h"		/* (desktop/: the About box's logo, 64x64) */
+ #include "microwindows/src/nanox/wmicons.h"	/* the apps' icons */
+ #include "nugapp/nugproto.h"	/* apps of their own (the SDK's) */
++#ifdef NUGWL
++#include "nugwl.h"		/* (wayland/: the Linux system it's the desktop of) */
++#define OSNAME	"NugDesk"	/* (what built-in apps say they're part of) */
++#define HDNAME	"Hard Disk"	/* (the startup disk's: the user's home folder) */
++#define SYSTEM	"/bin/nugdesk-system"
++#define time(t)	nwl_time(t)	/* (a Mac's clock keeps local time) */
++#else
++#define OSNAME	"Nugget Linux"
++#define HDNAME	"Nugget HD"
++#endif
+ 
+ /*
+  * MMUMAC: the MMU Macs' and the NeXT's system (mainline Linux, glibc): the
+@@ -175,15 +185,28 @@ static int scr_sw = 512, scr_sh = 342, scr_stride = 64;
+ #define SW	scr_sw
+ #define SH	scr_sh
+ #define STRIDE	scr_stride
++#ifdef NUGWL			/* (wayland/: a screen of today's) */
++#define SW_MAX	2048
++#define SH_MAX	1536
++#else
+ #define SW_MAX	1024		/* (what it's ready for, at most) */
+ #define SH_MAX	768
++#endif
++#ifdef NUGWL
++#define MACHINE	"computer"
++#else
+ #define MACHINE	"Macintosh"
++#endif
+ #else
+ #define SW	512
+ #define SH	342
+ #define STRIDE	64
++#ifdef NUGWL
++#define MACHINE	"computer"
++#else
+ #define MACHINE	"Macintosh"
+ #endif
++#endif
+ #else
+ #define SW	720
+ #define SH	364
+@@ -216,7 +239,12 @@ static int scr_sw = 512, scr_sh = 342, scr_stride = 64;
+ #if defined(CPU_MENU) && defined(COLOR8)
+ #define SETWIN	1		/* Settings as System Settings': its pages listed at the
+ 				 * left, the one chosen at the right (sw_*) */
++#ifdef NUGWL
++enum { PG_GEN, PG_APP, PG_DOCK, PG_N, PG_DISP, PG_NET };	/* (the screen and the network: the
++								 * system's to set) */
++#else
+ enum { PG_GEN, PG_APP, PG_DOCK, PG_DISP, PG_NET, PG_N };
++#endif
+ static int sw_route(int page, int tab);
+ #endif
+ #if defined(PROFILE) || (defined(MACPLUS) && !defined(SINGLE))
+@@ -505,12 +533,19 @@ static void say(const char *s)
+ static void nx_present(void);
+ static long long now_ms(void);
+ #endif
++#ifdef NUGWL
++static void wl_tell(void);
++#endif
+ 
+ static int poll_set(int maxfd, fd_set *rd, struct timeval *tv)
+ {
+ 	struct pollfd pf[32];
+ 	int np = 0, fd, n, i;
+ 
++#ifdef NUGWL
++	wl_tell();
++#endif
++
+ 	for (fd = 0; fd <= maxfd && np < 32; fd++)
+ 		if (FD_ISSET(fd, rd)) {
+ 			pf[np].fd = fd;
+@@ -1258,6 +1293,13 @@ static void blit_s(int x, int y, int w, int h, const u16 *bits, int words, int h
+ 			put_bits(x + 16 * c, y + r, bits[r * words + c], min(16, w - 16 * c), how);
+ }
+ 
++/* (bits: words, their top bit leftmost -- so on a little-endian machine a
++ * word's second byte is its left one: a byte's place ^ WORD_LOW) */
++#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++#define WORD_LOW	1
++#else
++#define WORD_LOW	0
++#endif
+ static void blit(int x, int y, int w, int h, const u16 *bits, int how)
+ {
+ 	int r, c, words = (w + 15) / 16;
+@@ -1275,12 +1317,12 @@ static void blit(int x, int y, int w, int h, const u16 *bits, int how)
+ 
+ #ifdef NATIVE
+ 			for (c = 0; c < nb; c++)
+-				b_set(&row[c], src[c]);
++				b_set(&row[c], src[c ^ WORD_LOW]);
+ #else
+ 			memcpy(row, src, nb);
+ #endif
+ 			if (tail)
+-				b_put(&row[nb], tm, src[nb]);
++				b_put(&row[nb], tm, src[nb ^ WORD_LOW]);
+ 		}
+ 		return;
+ 	}
+@@ -3114,7 +3156,9 @@ enum { TB_PLAIN, TB_BRUSHED, TB_ALUMINUM, TB_SILVER, TB_COPE, TB_OSX, TB_N };
+ #if defined(HAVE_METAL8) || defined(HAVE_SILVER8)
+ #define HAVE_TILE8	1
+ #endif
+-#ifdef HAVE_SILVER8
++#ifdef NUGWL
++static int tb_style = TB_PLAIN;
++#elif defined(HAVE_SILVER8)
+ static int tb_style = TB_SILVER;
+ #else
+ static int tb_style = TB_BRUSHED;
+@@ -3125,10 +3169,18 @@ static int tb_style = TB_BRUSHED;
+  * see-through, so the windows are drawn as two layers (TB_LAYER:
+  * repaint_draw's contents, then frames_over's frames back to front) */
+ #define COPE		(tb_style == TB_COPE)
++#ifdef NUGWL
++#define OSX		0		/* (OS-EX: not here -- its look is another's) */
++#else
+ #define OSX		(tb_style == TB_OSX)
++#endif
+ /* the Dock (dock_draw): with OS-EX, always, or never (Appearance's) */
+ enum { DOCK_OSX, DOCK_ALWAYS, DOCK_NEVER };
++#ifdef NUGWL
++static int dock_pref = DOCK_NEVER;
++#else
+ static int dock_pref = DOCK_OSX;
++#endif
+ /* (the Dock's Settings: its icons' size, how much they magnify -- 0 none,
+  * 10 the most -- a launch bounced, a window minimized shown going there) */
+ static int dk_size = 32, dk_magk = 4, dk_bounce_on = 1, dk_fx = 1;
+@@ -4040,7 +4092,7 @@ static const struct { const char *name, *path; u8 icon, state; } dicon0[5] = {
+ } dicons[NDICONS] = {
+ #endif
+ #ifdef UNIXHD
+-	{ "Nugget HD", "/hd", I_HD, VS_UNIX },
++	{ HDNAME, "/hd", I_HD, VS_UNIX },
+ #else
+ 	{ "Nugget", "/", I_HD, VS_UNIX },
+ #endif
+@@ -4166,13 +4218,16 @@ static int drag_hl(void);
+ #endif
+ enum { A_NONE, A_ABOUT, A_SETTINGS, A_RESTART, A_SHUTDOWN, A_QUIT, A_APP, A_EJECT, A_INIT,
+        A_COPY, A_PASTE, A_SDK, A_PFAPP, A_SUB, A_VIEW, A_SORT, A_EMPTY, A_ARRANGE,
+-       A_APPITEM, A_APPSW, A_TERMITEM, A_WINITEM, A_FORCEQUIT, A_CPU, A_SYSINFO };
++       A_APPITEM, A_APPSW, A_TERMITEM, A_WINITEM, A_FORCEQUIT, A_CPU, A_SYSINFO, A_PROG };
+ static int force_quit_any(void);	/* (anything to stop) */
+ static void force_quit(void);
+ 
+ /* apps of their own (the SDK's, in /apps) */
+ static void sdk_scan(void);
+ static void sdk_run(int i);
++#ifdef NUGWL
++static void prog_run(int i);
++#endif
+ static int is_app_file(const char *path);
+ static int app_launch(const char *path, const char *run);
+ #ifdef APPDISK
+@@ -4243,9 +4298,15 @@ struct mitem {
+ #define BK_WIN		0x10		/* a built-in app's own menu (its win_ops' mnames) */
+ static int menu_pre_next;		/* (menus drawn ahead: menu_prerender) */
+ static const char *const desk_titles[NMENUS] = { NULL, "Apps", "Disk", "Edit", "View" };
++#ifdef NUGWL
++static const char *mtitles[NBAR] = { NULL, "Apps", "Edit", "View" };
++static u8 bar_k[NBAR] = { 0, 1, 3, 4 };
++static int nbar = NMENUS - 1;
++#else
+ static const char *mtitles[NBAR] = { NULL, "Apps", "Disk", "Edit", "View" };
+ static u8 bar_k[NBAR] = { 0, 1, 2, 3, 4 };
+ static int nbar = NMENUS;
++#endif
+ #define NTITLES		nbar
+ #elif defined(FINDER)
+ static const char *const mtitles[NMENUS] = { NULL, "Apps", "Disk", "Edit", "View" };	/* 0: the triangle */
+@@ -4394,9 +4455,16 @@ static int drive_hd;		/* drive 1 a hard disk (below) */
+  * one not named there, the Apps menu's.
+  */
+ #ifdef APPDISK
+-enum { C_ACC, C_GAMES, C_NET, C_SYS, C_UTIL, C_DEV, NCAT };
++#ifdef NUGWL
++#define MORE_CATS	, C_GRAPH, C_OFFICE, C_MEDIA, C_EDU
++#define MORE_NAMES	, "Graphics", "Office", "Sound & Video", "Education"	/* (the system's programs') */
++#else
++#define MORE_CATS
++#define MORE_NAMES
++#endif
++enum { C_ACC, C_GAMES, C_NET, C_SYS, C_UTIL, C_DEV MORE_CATS, NCAT };
+ static const char *const cat_names[NCAT] = { "Accessories", "Games", "Internet", "System", "Utilities",
+-					      "Developer" };	/* (a menu only when it has apps: sorted by name) */
++					      "Developer" MORE_NAMES };	/* (a menu only when it has apps: sorted by name) */
+ static const struct { const char *name; u8 cat; } app_cats[] = {
+ 	{ "Calculator", C_ACC }, { "Eyes", C_ACC }, { "NugEdit", C_ACC }, { "Scribble", C_ACC },
+ 	{ "NugWrite", C_ACC },
+@@ -4413,7 +4481,11 @@ static const struct { const char *name; u8 cat; } app_cats[] = {
+ 	{ "Super Action Guy", C_GAMES }, { "Time Guy 3D", C_GAMES }, { "DOOM", C_GAMES }, { "ClassiCube", C_GAMES },
+ #endif
+ };
++#ifdef NUGWL
++#define NPF_OR_0	(NPF + NWL_PROGS)
++#else
+ #define NPF_OR_0	NPF
++#endif
+ 
+ static int app_cat(const char *name)
+ {
+@@ -4482,6 +4554,13 @@ static int app_list(struct appent *l, int max)
+ #endif
+ 		n++;
+ 	}
++#ifdef NUGWL
++	for (i = nwl_progs(cat_names, NCAT) - 1; i >= 0 && n < max; i--)	/* (the system's programs) */
++		if (nwl_prog_name(i)[0]) {
++			l[n].name = nwl_prog_name(i), l[n].action = A_PROG, l[n].arg = i;
++			l[n].cat = nwl_prog_cat(i), n++;
++		}
++#endif
+ #ifdef APPDISK
+ 	for (i = 0; i < npf && n < max; i++)
+ 		if (strcasecmp(pf_apps[i], "Settings") && strcasecmp(pf_apps[i], "Wallpaper")
+@@ -4504,7 +4583,11 @@ static void build_menu_desk(int which)
+ 	int i;
+ 
+ 	if (which == 0) {
++#ifdef NUGWL
++		add_mitem("About This Computer...", A_ABOUT, 0, 1);
++#else
+ 		add_mitem("About Nugget Linux...", A_ABOUT, 0, 1);
++#endif
+ #if defined(SE30) && defined(APPDISK)
+ 		if (!access(SYSINFO_APP, X_OK))	/* (the 68030 Macs' and up: sysinfo/) */
+ 			add_mitem("System Info...", A_SYSINFO, 0, 1);
+@@ -4519,7 +4602,11 @@ static void build_menu_desk(int which)
+ 		add_mitem("Restart", A_RESTART, 0, 1);
+ 		add_mitem("Shut Down", A_SHUTDOWN, 0, 1);
+ 		add_mitem("", A_NONE, 0, 0);
++#ifdef NUGWL
++		add_mitem("Log Out", A_QUIT, 0, 1);
++#else
+ 		add_mitem("Quit Desktop", A_QUIT, 0, 1);
++#endif
+ 	} else if (which == 1) {
+ 		/* the apps, by name: those of a kind in a menu of their own
+ 		 * (APPDISK: app_list, app_cats), the rest here */
+@@ -7788,6 +7875,13 @@ static void snd_set_vol(int v)
+ 
+ 	if (v != snd_vol && !vol_open)		/* (the bar's speaker as loud) */
+ 		repaint(R(VOL_X - 3, 0, VOL_X + 19, MBH - 1));
++#ifdef NUGWL
++	if (v != snd_vol) {
++		char a[2] = { c, 0 };
++
++		nwl_run("volume", a);
++	}
++#endif
+ 	snd_vol = v;
+ 	if (fd >= 0) {
+ 		write(fd, &c, 1);
+@@ -8091,6 +8185,16 @@ static void btn_line(const char *p)
+ 	if (p[0] == 'v' && p[2] >= '0' && p[2] <= '7') {
+ 		int v = p[2] - '0';
+ 
++#ifdef NUGWL
++		if (p[1] == '=') {		/* (what it is, as the desktop starts) */
++			snd_vol = v;
++			if (!vol_open)
++				vol_icon_now();
++			if (st_win)
++				win_redraw(st_win);
++			return;
++		}
++#endif
+ 		if (v != snd_vol) {
+ 			snd_vol = v;
+ 			osd_vol_set = 1;
+@@ -8772,7 +8876,11 @@ static void new_terminal_cmd(const char *cmd, const char *title)
+ 		if (cmd)
+ 			execl("/bin/sh", "sh", "-c", cmd, (char *)0);
+ 		else
++#ifdef NUGWL
++			nwl_shell();
++#else
+ 			execl("/bin/sh", "-sh", (char *)0);
++#endif
+ 		_exit(127);
+ 	}
+ 	center_new(w);
+@@ -9020,6 +9128,11 @@ static void about(void)
+ 	strcpy(a->lines[0], "Nugget Linux on the Apple Lisa");
+ 	strcpy(a->lines[3], "Computer: Apple Lisa 2/10, Motorola 68000 at 5 MHz");
+ 	strcpy(a->lines[4], "Screen: 720 x 364, black and white");
++#endif
++#ifdef NUGWL
++	(void)avail;
++	nwl_about(a->lines, SW, SH);
++	if (0) {
+ #endif
+ 	strcpy(a->lines[1], "Developed by Sean Malseed (Action Retro)");
+ 	p = put_str(a->lines[5], "Memory: ");
+@@ -9057,6 +9170,9 @@ static void about(void)
+ 	put_str(p, " with the Lisa's MMU, BusyBox");
+ #endif
+ 	strcpy(a->lines[7], "Desktop: Nugget Advanced Desktop System (NADS)");
++#ifdef NUGWL
++	}
++#endif
+ 	sysinfo(&si);
+ 	secs = si.uptime;
+ 	p = put_str(a->lines[8], "Running for ");
+@@ -9593,6 +9709,16 @@ static void make_label(struct item *it)
+ 
+ static void child(char *out, const char *dir, const char *name)
+ {
++#ifdef NUGWL
++	char d[200];		/* (a path too long for the room there is: a short one to it) */
++
++	if (strlen(dir) + strlen(name) > 90 && strncmp(dir, "/tmp/.deep/", 11)) {
++		strncpy(d, dir, sizeof(d) - 1);
++		d[sizeof(d) - 1] = 0;
++		nwl_deep(d, sizeof(d));
++		dir = d;
++	}
++#endif
+ 	strcpy(out, dir);
+ 	if (strcmp(dir, "/"))
+ 		strcat(out, "/");
+@@ -10145,6 +10271,14 @@ static void open_fi(struct folder *f, struct item *it)
+ #else
+ 		run_in_terminal("more ", full, it->name);
+ #endif
++#ifdef NUGWL
++	else {				/* (what the system opens its kind with) */
++		char real[4096];
++
++		if (nwl_place(full, real, sizeof(real)))
++			nwl_run("open", real);
++	}
++#endif
+ }
+ 
+ static int hit_item(struct win *w, int x, int y)
+@@ -10678,7 +10812,7 @@ static int unix_app_ask(char *req, int ci)
+ 	int n = 0, hd = 0, i;
+ 
+ 	if (!strcmp(req, "n\t@0")) {	/* (the startup disk's name) */
+-		app_disk_k("n\tok\tNugget HD", ci);
++		app_disk_k("n\tok\t" HDNAME, ci);
+ 		return 1;
+ 	}
+ 	for (p = req; n < 3; n++) {
+@@ -12180,6 +12314,9 @@ static void loc_of(int vol, const char *path, char *out)
+ /* (Nugget HD's folders the desktop needs: the apps' and the ROMs') */
+ static int hd_needs(const char *name)
+ {
++#ifdef NUGWL
++	return 0;			/* (the user's folders: theirs) */
++#endif
+ 	return !strcmp(name, "Applications") || !strcmp(name, "Games");
+ }
+ #endif
+@@ -12718,10 +12855,19 @@ static int trash_ram, trash_mac[2];
+ /* (what goes in the Trash from vol is kept there: the RAM disk, and a Mac
+  * disk in a drive -- either of the Plus's, not the first alone: from a hard
+  * disk in the second, a file was deleted for good) */
++#ifdef NUGWL
++#define KEEPS_TRASH(vol)	((vol) >= 0 && (vol) <= 1 + TRASH_VOLS)	/* (the startup disk too: the
++									 * user's own Trash) */
++#else
+ #define KEEPS_TRASH(vol)	((vol) >= 1 && (vol) <= 1 + TRASH_VOLS)
++#endif
+ 
+ static void trash_dir(int vol, char *out)
+ {
++#ifdef NUGWL
++	if (vol == 0)
++		vol = 1;
++#endif
+ 	if (vol == 1)
+ 		strcpy(out, "/tmp/.Trash");
+ 	else {
+@@ -12901,7 +13047,17 @@ static void to_trash(void)
+ 		}
+ 	}
+ 	trash_dir(dp.fvol, to);
++#ifdef NUGWL
++	if (dp.fvol == 0) {
++		if (!strncmp(dp.from, "/hd/", 4) && !strchr(dp.from + 4, '/') && hd_needs(dp.from + 4)) {
++			alert("The desktop needs this folder: it can't go in the Trash.", "OK", NULL, NULL);
++			return;
++		}
++	}
++	if (dp.fvol <= 1) {
++#else
+ 	if (dp.fvol == 1) {
++#endif
+ 		struct stat st;
+ 		int n = 2;
+ 
+@@ -12915,7 +13071,7 @@ static void to_trash(void)
+ 			cat(nn, sizeof(nn), dp.name, " ", k, (char *)0);
+ 			child(to, "/tmp/.Trash", nn);
+ 		}
+-		trashed(rename(dp.from, to) == 0 ? "r\tok" : "r\terr\tit couldn't be moved", 1);
++		trashed(rename(dp.from, to) == 0 ? "r\tok" : "r\terr\tit couldn't be moved", dp.fvol);
+ 		return;
+ 	}
+ 	loc_of(dp.fvol, to, lt);
+@@ -12968,7 +13124,7 @@ static int rm_tree(const char *path, int depth)
+ static void emptied_ram(int ok_)
+ {
+ 	if (!ok_)
+-		alert("Some of the RAM disk's Trash couldn't be deleted.", "OK", NULL, NULL);
++		alert("Some of what's in the Trash couldn't be deleted.", "OK", NULL, NULL);
+ 	after_change(1, 1);
+ 	trash_look();
+ }
+@@ -12981,8 +13137,13 @@ static void empty_ok(int yes)
+ 
+ 	if (!yes)
+ 		return;
++#ifdef NUGWL
++	if (trash_ram)
++		job_run(emptied_ram, SYSTEM, "empty-trash", NULL, NULL);
++#else
+ 	if (trash_ram)
+ 		emptied_ram(rm_tree("/tmp/.Trash", 0) == 0);
++#endif
+ 	for (v = 0; v < TRASH_VOLS; v++)
+ 		if (trash_mac[v] && dicons[2 + v].state == VS_HFS) {
+ 			loc[1] = '0' + v;
+@@ -16516,7 +16677,11 @@ static int load_file(const char *path, const char *name)
+ 
+ /* the Open and Save As dialogs start where the document is */
+ static int last_drive = -1;
++#ifdef NUGWL
++static char last_dir[160] = "/hd/Documents";
++#else
+ static char last_dir[160] = "/tmp";
++#endif
+ 
+ static void remember_dir(int drive, const char *path)
+ {
+@@ -17392,6 +17557,9 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
+ 	f->v[0].drive = -1;
+ 	f->v[0].root = "/tmp";
+ 	f->nv = 1;
++#ifdef NUGWL
++	f->nv = 0;			/* (no RAM disk) */
++#endif
+ 	for (d = 0; d < 2; d++)
+ 		if (dicons[2 + d].state == VS_HFS) {
+ 			strcpy(f->v[f->nv].name, dicons[2 + d].name);
+@@ -17400,7 +17568,7 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
+ 			f->nv++;
+ 		}
+ #ifdef UNIXHD
+-	strcpy(f->v[f->nv].name, "Nugget HD");	/* (a disk: saved on too) */
++	strcpy(f->v[f->nv].name, HDNAME);	/* (a disk: saved on too) */
+ 	f->v[f->nv].drive = -1;
+ 	f->v[f->nv].root = "/hd";
+ 	f->v[f->nv].locked = 0;
+@@ -18868,7 +19036,9 @@ static void prefs_more(const char *b)
+ 
+ 		if (p && p[6] >= '0' && p[6] <= '7' && p[7] >= '0' && p[7] < '0' + NALERT) {
+ 			snd_alert = p[7] - '0';
++#ifndef NUGWL			/* (the system's: it says what it is) */
+ 			snd_set_vol(p[6] - '0');
++#endif
+ 		}
+ 	}
+ 	{
+@@ -18897,6 +19067,12 @@ static void prefs_more(const char *b)
+ 			tb_style = p[10] - '0';
+ 		if ((p = strstr(b, "dock=")) && p[5] >= '0' && p[5] <= '2')
+ 			dock_pref = p[5] - '0';
++#ifdef NUGWL
++		if (dock_pref == DOCK_OSX)
++			dock_pref = DOCK_NEVER;
++		if (tb_style == TB_OSX)
++			tb_style = TB_PLAIN;
++#endif
+ 		if ((p = strstr(b, "dockset=")) && p[8] >= '0' && p[8] <= '9' && p[9] >= '0' && p[9] <= '9' &&
+ 		    p[10] >= 'A' && p[10] <= 'K' && (p[11] == '0' || p[11] == '1') &&
+ 		    (p[12] == '0' || p[12] == '1')) {	/* (its size, magnifying, bounce, minimizing) */
+@@ -19524,7 +19700,7 @@ static void menubar_win(void);
+ 
+ enum { P_MON, P_DAY, P_YEAR, P_HOUR, P_MIN, P_AMPM, NP };
+ enum { B_NET, B_WALL, B_SET, NB, B_UP = NB, B_DOWN, B_CPU, B_BAR0, B_COLOR = B_BAR0 + 3 };	/* (B_BAR0-2: the menu bar's) */
+-#ifdef SETWIN	/* (the Settings window's General: Network's and Appearance's
++#if defined(SETWIN) && !defined(NUGWL)	/* (the Settings window's General: Network's and Appearance's
+ 		 * in its list -- no buttons for them here) */
+ #define ST_NONET	1
+ static const int st_bx[NB] = { 12, 12, ST_W - 12 - SBTN_W };
+@@ -19831,6 +20007,11 @@ static void st_draw(struct win *w, struct rect r)
+ 		else
+ 			st_row(w, ROW2, P_HOUR, P_AMPM, ":");
+ 	}
++#ifdef NUGWL
++	text(x0 + 12, y0 + ROWZ, "Zone:", BLACK);
++	text(x0 + PX, y0 + ROWZ, nwl_zone(), BLACK);
++	if (0)				/* (set by the system: shown here) */
++#endif
+ 	for (up = 1; up >= 0; up--) {		/* the arrows: one up, one down */
+ 		int by = up ? ROW1 - 4 : ROW1 + 19, on = s->held == (up ? B_UP : B_DOWN), k;
+ 
+@@ -19844,6 +20025,10 @@ static void st_draw(struct win *w, struct rect r)
+ 	}
+ 	text(x0 + 12, y0 + MSG_Y, s->msg, BLACK);
+ #ifdef SND_PANEL
++#ifdef NUGWL
++	if (0)
++#endif
++	{
+ 	/* the time zone: its name in a box, a click the next one; and set
+ 	 * online, or not */
+ 	text(x0 + 12, y0 + ROWZ, "Zone:", BLACK);
+@@ -19864,6 +20049,7 @@ static void st_draw(struct win *w, struct rect r)
+ 		}
+ 	}
+ 	text(x0 + 30, y0 + ROWA, "Set the clock from the Internet", BLACK);
++	}
+ 	/* the volume: Off, and seven bars rising, those up to it black */
+ 	text(x0 + 12, y0 + ROW3, "Volume:", BLACK);
+ 	fill(x0 + SX - 2, y0 + ROW3 - 2, x0 + SX + 28, y0 + ROW3 + font_h + 2, snd_vol ? WHITE : BLACK);
+@@ -19974,6 +20160,10 @@ static void st_draw(struct win *w, struct rect r)
+ 	for (i = ST_NONET; i < NB; i++) {
+ 		int x = x0 + st_bx[i], y = y0 + SBTN_Y;
+ 
++#ifdef NUGWL
++		if (i == B_SET)
++			continue;
++#endif
+ #ifdef COLOR8
+ 		button8(x, y, SBTN_W, SBTN_H, st_blab[i], i == B_SET, i == s->held, 1);
+ 		continue;
+@@ -20165,6 +20355,10 @@ static void st_click(struct win *w, int x, int y, int dbl)
+ 	int i, row = st_in(x, y, PX - 4, ROW1 - 3, AX - PX - 8, font_h + 6) ? 1 :
+ 		     st_in(x, y, PX - 4, ROW2 - 3, AX - PX - 8, font_h + 6) ? 2 : 0;
+ 
++#ifdef NUGWL
++	if (!s->aopen && y < ROW3 - 4)		/* (the date and time: the system's) */
++		return;
++#endif
+ 	/* a double-click on the date or the time: typed */
+ 	if (row && !s->editing && row == s->last_row && now_ms() - s->last_click < 500) {
+ 		st_begin_edit(s, row);
+@@ -20247,7 +20441,11 @@ static void st_click(struct win *w, int x, int y, int dbl)
+ 	}
+ #endif
+ 	for (i = ST_NONET; i < NB; i++)
+-		if (st_in(x, y, st_bx[i], SBTN_Y, SBTN_W, SBTN_H))
++		if (st_in(x, y, st_bx[i], SBTN_Y, SBTN_W, SBTN_H)
++#ifdef NUGWL
++		    && i != B_SET
++#endif
++		    )
+ 			s->held = i;
+ #ifdef CPU_MENU
+ 	if (cpu_menu_on() && st_in(x, y, CPB_X, ROW5 - 4, CPB_W, SBTN_H))
+@@ -20346,6 +20544,10 @@ static void st_key(struct win *w, const char *k, int n)
+ 	struct settings *s = w->data;
+ 	int ch = (u8)k[0];
+ 
++#ifdef NUGWL
++	if (!s->aopen && !(n == 1 && (ch == 'W' - '@' || ch == 'Q' - '@')))
++		return;
++#endif
+ 	if (n == 3 && k[0] == 033 && k[1] == '[')
+ 		ch = k[2] == 'A' ? 1001 : k[2] == 'B' ? 1002 : k[2] == 'C' ? 1003 : k[2] == 'D' ? 1004 : 0;
+ 	else if (n != 1)
+@@ -20520,6 +20722,10 @@ static void dk_list_init(void);
+ 
+ static int ap_can(int tb)		/* (a title bar's there to be had) */
+ {
++#ifdef NUGWL
++	if (tb == TB_OSX)
++		return 0;
++#endif
+ #ifndef HAVE_METAL8
+ 	if (tb == TB_ALUMINUM)
+ 		return 0;
+@@ -20559,6 +20765,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
+ 		if (ap_tab != AT_WIN)
+ 			return 0;
+ 		x = 112 + (k % 4) * (AP_BW - 4 + 6), y = AP_Y + (k / 4) * 28, w = AP_BW - 4;
++#ifdef NUGWL
++		if (!ap_can(k))
++			return 0;
++#endif
+ 		*lab = tbs[k];
+ 		*on = tb_style == k;
+ 	} else if (id < AB_BAR) {
+@@ -20581,6 +20791,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
+ 		k = id - AB_SHOW;
+ 		if (ap_tab != AT_DOCK)
+ 			return 0;
++#ifdef NUGWL
++		if (k == DOCK_OSX)
++			return 0;
++#endif
+ 		x = 150 + (id < AB_BOUNCE ? k : id < AB_FX ? k - 3 : id < AB_RESET ? k - 5 : 0) * 106;
+ 		y = AP_DY(row[k]);
+ 		w = id == AB_RESET ? 3 * 100 + 12 : 100;
+@@ -21774,7 +21988,7 @@ static void wp_apply(struct wallp *p, int save)
+ 	if (save) {		/* (with the rest the desktop keeps: NugPrefs:Desktop) */
+ #ifdef UNIXHD
+ 		prefs_save();
+-		wp_msg("Saved on Nugget HD.");
++		wp_msg("Saved on " HDNAME ".");
+ 		if (0)
+ #else
+ 		if (dicons[pf_vol].state != VS_HFS || dicons[pf_vol].locked) {
+@@ -22851,15 +23065,15 @@ static void network(void)
+ static struct win *sw_win;
+ static struct win sw_pane;
+ static int sw_page = -1, sw_next = -1, sw_next_tab, sw_calling;
+-static const char *const sw_names[PG_N] = { "General", "Appearance", "Dock", "Display", "Network" };
+-static const u16 sw_glyph[PG_N][12] = {
++static const char *const sw_names[5] = { "General", "Appearance", "Dock", "Display", "Network" };
++static const u16 sw_glyph[5][12] = {
+ 	{ 0x0F00, 0x2940, 0x7FE0, 0x39C0, 0xF0F0, 0xE070, 0xE070, 0xF0F0, 0x39C0, 0x7FE0, 0x2940, 0x0F00 },
+ 	{ 0x0F00, 0x33C0, 0x43E0, 0x43E0, 0x83F0, 0x83F0, 0x83F0, 0x83F0, 0x43E0, 0x43E0, 0x33C0, 0x0F00 },
+ 	{ 0xFFF0, 0x8010, 0x8010, 0x8010, 0x8010, 0x8010, 0x8010, 0xBFD0, 0xAD50, 0xBFD0, 0xFFF0, 0x0000 },
+ 	{ 0xFFF0, 0x8010, 0x8010, 0x8010, 0x8010, 0x8010, 0x8010, 0xFFF0, 0x0600, 0x0600, 0x1F80, 0x0000 },
+ 	{ 0x0F00, 0x36C0, 0x4920, 0x4920, 0xFFF0, 0x8910, 0x8910, 0xFFF0, 0x4920, 0x4920, 0x36C0, 0x0F00 },
+ };
+-static const u8 sw_tint[PG_N] = { C_SHAD, 20 + 36 * 3 + 6 * 1 + 4, C_DARK, 20 + 6 * 3 + 5, 20 + 6 * 2 + 5 };
++static const u8 sw_tint[5] = { C_SHAD, 20 + 36 * 3 + 6 * 1 + 4, C_DARK, 20 + 6 * 3 + 5, 20 + 6 * 2 + 5 };
+ 
+ /* ---- Display: the screen as the next start sets it ----
+  *
+@@ -23041,8 +23255,10 @@ static int sw_height(void)
+ 	int h = ST_H;
+ 
+ 	if (AP_H > h) h = AP_H;
++#ifndef NUGWL
+ 	if (NW_H > h) h = NW_H;
+ 	if (DP_H > h) h = DP_H;
++#endif
+ 	return h;
+ }
+ 
+@@ -23912,6 +24128,10 @@ static void bar_set(void)
+ 			}
+ 	} else
+ 		for (i = 1; i < NMENUS; i++) {
++#ifdef NUGWL
++			if (i == 2)		/* (no Disk menu: a Mac's floppies') */
++				continue;
++#endif
+ 			mtitles[nbar] = desk_titles[i];
+ 			bar_k[nbar++] = i;
+ 		}
+@@ -24171,7 +24391,7 @@ static void dk_add(const char *name)
+ 	int i, bi = -1, sdk = -1;
+ 
+ #ifdef FINDER
+-	if (!strcmp(name, "Nugget HD")) {	/* (the Finder's place: always running) */
++	if (!strcmp(name, HDNAME)) {	/* (the Finder's place: always running) */
+ 		if ((d = dk_new(dicons[0].name, DK_HD, I_HD)))
+ 			d->term = 1;
+ 		return;
+@@ -24228,7 +24448,7 @@ static void dk_layout(int mx_)
+ 	}
+ 	ndk = 0;
+ 	dk_list_init();
+-	dk_add("Nugget HD");
++	dk_add(HDNAME);
+ 	for (i = 0; i <= dk_nlist; i++) {	/* (the list's, a hole where one's to go) */
+ 		int n0 = ndk;
+ 
+@@ -25369,8 +25589,12 @@ static void term_about(void)
+ {
+ 	/* (an alert: four lines, 47 characters each, at most) */
+ 	alert("NugTerm\n"
+-	      "Nugget Linux's own, built into the desktop:\n"
++	      OSNAME "'s own, built into the desktop:\n"
++#ifdef NUGWL
++	      "your shell, in a window. Command-C\n"
++#else
+ 	      "a shell (BusyBox's) in a window. Command-C\n"
++#endif
+ 	      "stops a command (Command is the Control key).",
+ 	      "OK", NULL, NULL);
+ }
+@@ -25396,7 +25620,7 @@ static void app_switch(int i)
+ 
+ 		if (i == 0xfd) {
+ 			m[0] = 0;
+-			cat(m, sizeof(m), bar_bops->app, "\nNugget Linux's own, built into the desktop.",
++			cat(m, sizeof(m), bar_bops->app, "\n" OSNAME "'s own, built into the desktop.",
+ 			    (char *)0);
+ 			alert(m, "OK", NULL, NULL);
+ 		} else if (i == 0xfc && f)
+@@ -27940,6 +28164,17 @@ static void sdk_scan(void)
+ #endif
+ }
+ 
++#ifdef NUGWL
++/* one of the system's programs: in NugTerm, if it's a terminal's */
++static void prog_run(int i)
++{
++	if (nwl_prog_term(i))
++		new_terminal_cmd(nwl_prog_term(i), nwl_prog_name(i));
++	else
++		nwl_prog_run(i);
++}
++#endif
++
+ static void sdk_run(int i)
+ {
+ 	char p[80];
+@@ -28282,15 +28517,15 @@ static void open_sub(int item)
+ 	if (!(subitems = malloc(NPF * sizeof(*subitems))))
+ 		return;
+ 	if (!sub_apps) {
+-		if (!(sub_apps = malloc((NAPPS + NSDK_MAX + NPF) * sizeof(*sub_apps))))
++		if (!(sub_apps = malloc((NAPPS + NSDK_MAX + NPF_OR_0) * sizeof(*sub_apps))))
+ 			return;
+-		sub_napps = app_list(sub_apps, NAPPS + NSDK_MAX + NPF);
++		sub_napps = app_list(sub_apps, NAPPS + NSDK_MAX + NPF_OR_0);
+ 	}
+ 	{				/* its kind's apps, by name */
+ 		struct appent *l = sub_apps;
+ 		int n = sub_napps;
+ 
+-		for (i = 0; i < n && sub_n < NPF; i++)
++		for (i = 0; i < n && sub_n < NPF && (sub_n + 2) * MITEM_H < SH; i++)
+ 			if (l[i].cat == mitems[item].arg) {
+ 				struct mitem *m = &subitems[sub_n++];
+ 
+@@ -28685,8 +28920,20 @@ static int mtitle_at(int x, int y)
+ 
+ static void hfsd_stop(void);
+ 
++#ifdef NUGWL
++static void sys_done(int ok)		/* (going down, it isn't heard of again) */
++{
++	if (!ok)
++		alert("The system didn't allow it.", "OK", NULL, NULL);
++}
++#endif
++
+ static void do_restart(void)
+ {
++#ifdef NUGWL
++	job_run(sys_done, SYSTEM, "restart", NULL, NULL);
++	return;
++#endif
+ 	hfsd_stop();
+ 	kill(1, SIGTERM);	/* (as reboot: init's) */
+ }
+@@ -28727,6 +28974,10 @@ out:
+ 
+ static void do_shutdown(void)
+ {
++#ifdef NUGWL
++	job_run(sys_done, SYSTEM, "shutdown", NULL, NULL);
++	return;
++#endif
+ 	hfsd_stop();
+ 	kill(1, SIGUSR2);	/* (as poweroff) */
+ }
+@@ -28933,6 +29184,11 @@ static void do_mitem(int i)
+ 	case A_SDK:
+ 		sdk_run(m.arg);
+ 		break;
++#ifdef NUGWL
++	case A_PROG:
++		prog_run(m.arg);
++		break;
++#endif
+ #ifdef APPDISK
+ 	case A_PFAPP:
+ 		pf_app_open(pf_apps[m.arg]);
+@@ -29425,6 +29681,11 @@ static void mouse_up(void)
+ 				case A_SDK:
+ 					sdk_run(m.arg);
+ 					break;
++#ifdef NUGWL
++				case A_PROG:
++					prog_run(m.arg);
++					break;
++#endif
+ 				case A_PFAPP:
+ 					pf_app_open(pf_apps[m.arg]);
+ 					break;
+@@ -29750,7 +30011,11 @@ static volatile sig_atomic_t going_down;
+ 
+ static void on_term(int sig)
+ {
++#ifdef NUGWL
++	quit = 1;			/* (the session's over: as Log Out) */
++#else
+ 	going_down = 1;
++#endif
+ }
+ 
+ static void shutdown_notice(void)
+@@ -30056,6 +30321,63 @@ static void pal_init(void)
+ }
+ #endif
+ 
++#ifdef NUGWL
++/*
++ * Under Wayland (wayland/): the display told what's over the desktop -- the
++ * menu bar, an open menu, the windows -- so that it can put them above the
++ * Linux programs' windows. Each time round, before the wait: what's the
++ * same isn't written again.
++ */
++#include "nwl.h"
++
++static struct nwl_rect wl_r(struct rect r)
++{
++	struct nwl_rect n = { r.x0, r.y0, r.x1, r.y1 };
++
++	return n;
++}
++
++static void wl_tell(void)
++{
++	static struct win *was_front;
++	static int was_n;
++	struct nwl_info *I = nwl_info();
++	struct nwl_rect m[4], w[NWL_RECTS];
++	int nm = 0, nw = 0, i;
++	struct win *f = front();
++	u32 seq;
++
++	if (!I)
++		return;
++	memset(m, 0, sizeof(m));
++	memset(w, 0, sizeof(w));
++	if (open_menu >= 0) {
++		m[nm++] = wl_r(menu_rect());
++		if (sub_open)
++			m[nm++] = wl_r(sub_rect());
++	}
++	for (i = 0; i < nwins && nw < NWL_RECTS; i++)
++		if (!wins[i]->tile)
++			w[nw++] = wl_r(w_outer(wins[i]));
++	if (I->bar_h == MBH && I->nmenu == nm && I->nwin == nw && f == was_front && nwins <= was_n &&
++	    !memcmp(I->menu, m, sizeof(m)) && !memcmp(I->win, w, sizeof(w)))
++		return;
++	seq = I->rect_seq;
++	__atomic_store_n(&I->rect_seq, seq + 1, __ATOMIC_RELAXED);
++	__atomic_thread_fence(__ATOMIC_RELEASE);
++	I->bar_h = MBH;
++	I->nmenu = nm;
++	I->nwin = nw;
++	memcpy(I->menu, m, sizeof(m));
++	memcpy(I->win, w, sizeof(w));
++	if (f && (f != was_front || nwins > was_n))	/* (one opened, or chosen) */
++		I->front_seq++;
++	__atomic_store_n(&I->rect_seq, seq + 2, __ATOMIC_RELEASE);
++	was_front = f;
++	was_n = nwins;
++}
++#endif
++
+ int main(int argc, char **argv)
+ {
+ 	struct fb_fix_screeninfo fix;
+@@ -30077,6 +30399,9 @@ int main(int argc, char **argv)
+ 		dicons[i].icon = dicon0[i].icon;
+ 		dicons[i].state = dicon0[i].state;
+ 	}
++#ifdef NUGWL
++	dicons[1].state = VS_EMPTY;	/* (no RAM disk: its place is the Trash's) */
++#endif
+ #endif
+ 	keep_in(1);
+ 	tl("start", 0);
+@@ -30259,6 +30584,9 @@ int main(int argc, char **argv)
+ 	/* (the front panel's buttons, where there are any: the Color Classic's) */
+ 	if ((btn_fd = open("/proc/macplus_buttons", O_RDONLY | O_NONBLOCK | O_CLOEXEC)) >= 0)
+ 		fd_watch(btn_fd, btn_read);
++#ifdef NUGWL
++	nwl_run("volume-tell", NULL);	/* (what it is now: said there) */
++#endif
+ #endif
+ #ifdef MACDISK
+ 	bt("hfsd");
+@@ -30271,10 +30599,12 @@ int main(int argc, char **argv)
+ 	hfs_ask(prefs_read, 0, "c", "/hd/NugPrefs/Desktop", "/tmp/.prefs");
+ #ifdef EDITOR
+ 	bt("network");
++#ifndef NUGWL
+ 	if (!net_up())		/* (the network settings kept: connected so) */
+ 		nw_load(0, 0);
+ #endif
+ #endif
++#endif
+ #ifdef ROOMCHECK
+ 	again_load();
+ #endif
+diff --git a/userland/nugnet.inc b/userland/nugnet.inc
+index 7dd1eab..85e285b 100644
+--- a/userland/nugnet.inc
++++ b/userland/nugnet.inc
+@@ -243,6 +243,9 @@ static void nw_scan(void)
+ 
+ static int net_up(void)
+ {
++#ifdef NUGWL
++	return nwl_online();
++#endif
+ 	DIR *dir = opendir("/sys/class/net");
+ 	struct dirent *de;
+ 	int on = 0;
+@@ -1626,7 +1629,10 @@ static void tray_check(void)
+ 		tray_shown = on;
+ 		repaint(R(TRAY_X, 0, TRAY_X + TRAY_W, MBH - 1));
+ 	}
+-#ifdef SND_PANEL
++#ifdef NUGWL
++	nwl_progs(cat_names, NCAT);	/* (and the programs there are) */
++	trash_look();			/* (others put things in the Trash too) */
++#elif defined(SND_PANEL)
+ 	sntp_check(on);			/* (the clock from a time server, when it's time) */
+ #endif
+ }
+@@ -1658,6 +1664,18 @@ static void network(void)
+ {
+ 	struct win *w;
+ 
++#ifdef NUGWL				/* (the system's: NetworkManager's, in a terminal) */
++	if (1) {
++		char c[200];
++
++		if (nwl_place(SYSTEM, c, sizeof(c) - 8)) {
++			strcat(c, " network");
++			new_terminal_cmd(c, "Network");
++		}
++		return;
++	}
++#endif
++
+ #ifdef SETWIN
+ 	if (sw_route(PG_NET, 0))
+ 		return;
