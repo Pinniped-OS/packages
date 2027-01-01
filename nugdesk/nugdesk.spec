@@ -55,7 +55,7 @@ Source1:        %{linux_fonts}/font_6x10.c
 Source2:        %{linux_fonts}/font_6x11.c
 Source3:        %{linux_fonts}/font_7x14.c
 Source4:        %{linux_fonts}/font_8x16.c
-Source5:        https://raw.githubusercontent.com/ghaerr/microwindows/%{microwindows}/src/fonts/X6x13.c
+Source5:        https://raw.githubusercontent.com/ghaerr/microwindows/%{microwindows}/src/fonts/compiled/X6x13.c
 Source10:       nanophoca-about.pbm
 Patch:          0001-nugdesk-build-for-little-endian-64-bit-and-Wayland.patch
 Patch:          0002-wayland-run-NugDesk-in-a-Wayland-session.patch
