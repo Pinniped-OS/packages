@@ -914,10 +914,10 @@ index 0000000..f13019f
 +}
 diff --git a/wayland/display.c b/wayland/display.c
 new file mode 100644
-index 0000000..6f7f9e6
+index 0000000..5bb74d1
 --- /dev/null
 +++ b/wayland/display.c
-@@ -0,0 +1,1289 @@
+@@ -0,0 +1,1294 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * nugdesk-wayland: the machine NugDesk runs on, as a Wayland client.
@@ -1814,9 +1814,13 @@ index 0000000..6f7f9e6
 +}
 +static const struct wl_keyboard_listener keyboard_ls = { k_map, k_enter, k_leave, k_key, k_mods, k_repeat };
 +
++static uint32_t caps;
 +static void seat_caps(void *d, struct wl_seat *s, uint32_t c)
 +{
 +	(void)d;
++	caps = c;
++	if (!was)			/* (no machine yet for keys and the pointer to go to) */
++		return;
 +	if ((c & WL_SEAT_CAPABILITY_POINTER) && !pointer) {
 +		pointer = wl_seat_get_pointer(s);
 +		wl_pointer_add_listener(pointer, &pointer_ls, NULL);
@@ -2137,6 +2141,7 @@ index 0000000..6f7f9e6
 +
 +	machine_make();
 +	sized();
++	seat_caps(NULL, seat, caps);
 +
 +	sigemptyset(&ss);
 +	sigaddset(&ss, SIGCHLD);
@@ -3954,16 +3959,18 @@ index 0000000..008a780
 +}
 diff --git a/wayland/test/session.sh b/wayland/test/session.sh
 new file mode 100644
-index 0000000..1c33b06
+index 0000000..6aff8a5
 --- /dev/null
 +++ b/wayland/test/session.sh
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,65 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-only
 +# session.sh LIBEXEC SHARE [SHOT.png]: the NugDesk session run on a screen
 +# that isn't there (labwc's headless one), by a script: an app opened, a
 +# command typed in NugTerm, then Log Out. Fails if the command didn't run, the
-+# session didn't end by itself, or the screen (with grim) was blank.
++# session didn't end by itself, NugDesk crashed on the way, or the screen
++# (with grim) was blank. With wtype, there's a keyboard from the start, as on
++# a real computer: its first events come while NugDesk is starting.
 +set -u
 +libexec=$1 share=$2 shot=${3:-}
 +t=$(mktemp -d -p /var/tmp)	# (/tmp is where NugDesk sees its own files)
@@ -3993,6 +4000,13 @@ index 0000000..1c33b06
 +export NUGDESK_SYSTEM=$libexec/nugdesk-system NUGDESK_SOUND=$libexec/nugdesk-sound
 +export NUGDESK_BARE=1 NUGDESK_SCRIPT=$t/script
 +unset WAYLAND_DISPLAY DISPLAY LABWC_PID
++if command -v wtype > /dev/null; then
++	# (nugdesk-shell waits for this one before it starts NugDesk)
++	mkdir "$t/bin"
++	printf '#!/bin/sh\nwtype -s 30000 x &\nsleep .5\n' > "$t/bin/xdg-user-dirs-update"
++	chmod +x "$t/bin/xdg-user-dirs-update"
++	export PATH=$t/bin:$PATH
++fi
 +
 +timeout 45 "$libexec/nugdesk-session" > "$t/log" 2>&1 &
 +session=$!
@@ -4009,7 +4023,8 @@ index 0000000..1c33b06
 +wait $session
 +st=$?
 +echo "session.sh: ended with $st; typed: $(cat "$t/home/typed" 2> /dev/null); colors on the screen: ${colors:-not looked}"
-+if [ $st -ne 0 ] || [ "$(cat "$t/home/typed" 2> /dev/null)" != "$(uname -m)" ] || [ "${colors:-99}" -lt 8 ]; then
++crashed=$(grep -c 'NugDesk ended with' "$t/log")
++if [ $st -ne 0 ] || [ "$crashed" -ne 0 ] || [ "$(cat "$t/home/typed" 2> /dev/null)" != "$(uname -m)" ] || [ "${colors:-99}" -lt 8 ]; then
 +	cat "$t/log"
 +	exit 1
 +fi

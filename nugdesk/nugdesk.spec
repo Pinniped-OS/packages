@@ -43,7 +43,7 @@
 
 Name:           nugdesk
 Version:        0.6^%{snapdate}git%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Classic Mac style desktop from Nugget Linux, for Wayland
 # NugDesk, its apps and the kernel's fonts are GPL-2.0-only. X's 6x13 font is
 # in the public domain. The two wlroots protocols are HPND-sell-variant. The
@@ -73,6 +73,7 @@ BuildRequires:  systemd-rpm-macros
 # For %%check, which runs the session
 BuildRequires:  grim
 BuildRequires:  labwc
+BuildRequires:  wtype
 
 # The session
 Requires:       labwc
@@ -150,5 +151,8 @@ bash %{_builddir}/nugget-linux-%{commit}/wayland/test/session.sh \
 %{_userunitdir}/nugdesk-session.target
 
 %changelog
+* Fri Jan 01 2027 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261230git0f9b1b4-2
+- Fix a crash at login when a keyboard is attached
+
 * Fri Jan 01 2027 Pinniped OS <noreply@pinniped-os.invalid> - 0.6^20261230git0f9b1b4-1
 - Package NugDesk from Nugget Linux's nugdesk branch, ported to Wayland
