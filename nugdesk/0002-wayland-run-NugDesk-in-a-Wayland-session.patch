@@ -3489,14 +3489,15 @@ index 0000000..d252fec
 +</labwc_config>
 diff --git a/wayland/session/nugdesk-portals.conf b/wayland/session/nugdesk-portals.conf
 new file mode 100644
-index 0000000..8c3959a
+index 0000000..27c797e
 --- /dev/null
 +++ b/wayland/session/nugdesk-portals.conf
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,5 @@
 +[preferred]
 +default=gtk
 +org.freedesktop.impl.portal.ScreenCast=wlr
 +org.freedesktop.impl.portal.Screenshot=wlr
++org.freedesktop.impl.portal.Secret=gnome-keyring
 diff --git a/wayland/session/nugdesk-session b/wayland/session/nugdesk-session
 new file mode 100755
 index 0000000..fb2709d
