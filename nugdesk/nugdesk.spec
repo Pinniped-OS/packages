@@ -79,7 +79,7 @@ Requires:       labwc
 Requires:       findutils
 Requires:       gawk
 # gio: opens files and starts programs
-Requires:       glib2
+Requires:       %{_bindir}/gio
 # wpctl: the volume
 Requires:       wireplumber
 Recommends:     NetworkManager-tui
