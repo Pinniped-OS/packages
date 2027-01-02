@@ -91,7 +91,7 @@ index 41d1dba..1e9e3a5 100644
  
  #define BAR_Y0	(MFH + 2)
 diff --git a/userland/nugdesk.c b/userland/nugdesk.c
-index e4357ca..ff98db0 100644
+index e4357ca..53da320 100644
 --- a/userland/nugdesk.c
 +++ b/userland/nugdesk.c
 @@ -126,6 +126,16 @@ typedef unsigned short GR_BITMAP;
@@ -375,7 +375,29 @@ index e4357ca..ff98db0 100644
  		if (v != snd_vol) {
  			snd_vol = v;
  			osd_vol_set = 1;
-@@ -8772,7 +8876,11 @@ static void new_terminal_cmd(const char *cmd, const char *title)
+@@ -8371,9 +8475,21 @@ static void term_put(struct win *w, u8 c)
+ 			t->esc = 3;
+ 			t->gsel = c == '(' ? 0 : c == ')' ? 1 : 2;
+ 			break;
++#ifdef NUGWL
++		case ']': case 'P': case 'X': case '^': case '_':	/* (a string, for other terminals) */
++			t->esc = 4;
++			break;
++#endif
+ 		}
+ 		return;
+ 	}
++#ifdef NUGWL
++	if (t->esc == 4) {		/* (to its end: BEL, or ESC and a backslash) */
++		if (c == 7 || c == 033)
++			t->esc = c == 033;
++		return;
++	}
++#endif
+ 	if (t->esc == 3) {
+ 		t->esc = 0;
+ 		if (t->gsel < 2)	/* (ESC ( 0: line drawing; ESC ( B: ASCII) */
+@@ -8772,7 +8888,11 @@ static void new_terminal_cmd(const char *cmd, const char *title)
  		if (cmd)
  			execl("/bin/sh", "sh", "-c", cmd, (char *)0);
  		else
@@ -387,7 +409,7 @@ index e4357ca..ff98db0 100644
  		_exit(127);
  	}
  	center_new(w);
-@@ -9020,6 +9128,11 @@ static void about(void)
+@@ -9020,6 +9140,11 @@ static void about(void)
  	strcpy(a->lines[0], "Nugget Linux on the Apple Lisa");
  	strcpy(a->lines[3], "Computer: Apple Lisa 2/10, Motorola 68000 at 5 MHz");
  	strcpy(a->lines[4], "Screen: 720 x 364, black and white");
@@ -399,7 +421,7 @@ index e4357ca..ff98db0 100644
  #endif
  	strcpy(a->lines[1], "Developed by Sean Malseed (Action Retro)");
  	p = put_str(a->lines[5], "Memory: ");
-@@ -9057,6 +9170,9 @@ static void about(void)
+@@ -9057,6 +9182,9 @@ static void about(void)
  	put_str(p, " with the Lisa's MMU, BusyBox");
  #endif
  	strcpy(a->lines[7], "Desktop: Nugget Advanced Desktop System (NADS)");
@@ -409,7 +431,7 @@ index e4357ca..ff98db0 100644
  	sysinfo(&si);
  	secs = si.uptime;
  	p = put_str(a->lines[8], "Running for ");
-@@ -9593,6 +9709,16 @@ static void make_label(struct item *it)
+@@ -9593,6 +9721,16 @@ static void make_label(struct item *it)
  
  static void child(char *out, const char *dir, const char *name)
  {
@@ -426,7 +448,7 @@ index e4357ca..ff98db0 100644
  	strcpy(out, dir);
  	if (strcmp(dir, "/"))
  		strcat(out, "/");
-@@ -10145,6 +10271,14 @@ static void open_fi(struct folder *f, struct item *it)
+@@ -10145,6 +10283,14 @@ static void open_fi(struct folder *f, struct item *it)
  #else
  		run_in_terminal("more ", full, it->name);
  #endif
@@ -441,7 +463,7 @@ index e4357ca..ff98db0 100644
  }
  
  static int hit_item(struct win *w, int x, int y)
-@@ -10678,7 +10812,7 @@ static int unix_app_ask(char *req, int ci)
+@@ -10678,7 +10824,7 @@ static int unix_app_ask(char *req, int ci)
  	int n = 0, hd = 0, i;
  
  	if (!strcmp(req, "n\t@0")) {	/* (the startup disk's name) */
@@ -450,7 +472,7 @@ index e4357ca..ff98db0 100644
  		return 1;
  	}
  	for (p = req; n < 3; n++) {
-@@ -12180,6 +12314,9 @@ static void loc_of(int vol, const char *path, char *out)
+@@ -12180,6 +12326,9 @@ static void loc_of(int vol, const char *path, char *out)
  /* (Nugget HD's folders the desktop needs: the apps' and the ROMs') */
  static int hd_needs(const char *name)
  {
@@ -460,7 +482,7 @@ index e4357ca..ff98db0 100644
  	return !strcmp(name, "Applications") || !strcmp(name, "Games");
  }
  #endif
-@@ -12718,10 +12855,19 @@ static int trash_ram, trash_mac[2];
+@@ -12718,10 +12867,19 @@ static int trash_ram, trash_mac[2];
  /* (what goes in the Trash from vol is kept there: the RAM disk, and a Mac
   * disk in a drive -- either of the Plus's, not the first alone: from a hard
   * disk in the second, a file was deleted for good) */
@@ -480,7 +502,7 @@ index e4357ca..ff98db0 100644
  	if (vol == 1)
  		strcpy(out, "/tmp/.Trash");
  	else {
-@@ -12901,7 +13047,17 @@ static void to_trash(void)
+@@ -12901,7 +13059,17 @@ static void to_trash(void)
  		}
  	}
  	trash_dir(dp.fvol, to);
@@ -498,7 +520,7 @@ index e4357ca..ff98db0 100644
  		struct stat st;
  		int n = 2;
  
-@@ -12915,7 +13071,7 @@ static void to_trash(void)
+@@ -12915,7 +13083,7 @@ static void to_trash(void)
  			cat(nn, sizeof(nn), dp.name, " ", k, (char *)0);
  			child(to, "/tmp/.Trash", nn);
  		}
@@ -507,7 +529,7 @@ index e4357ca..ff98db0 100644
  		return;
  	}
  	loc_of(dp.fvol, to, lt);
-@@ -12968,7 +13124,7 @@ static int rm_tree(const char *path, int depth)
+@@ -12968,7 +13136,7 @@ static int rm_tree(const char *path, int depth)
  static void emptied_ram(int ok_)
  {
  	if (!ok_)
@@ -516,7 +538,7 @@ index e4357ca..ff98db0 100644
  	after_change(1, 1);
  	trash_look();
  }
-@@ -12981,8 +13137,13 @@ static void empty_ok(int yes)
+@@ -12981,8 +13149,13 @@ static void empty_ok(int yes)
  
  	if (!yes)
  		return;
@@ -530,7 +552,7 @@ index e4357ca..ff98db0 100644
  	for (v = 0; v < TRASH_VOLS; v++)
  		if (trash_mac[v] && dicons[2 + v].state == VS_HFS) {
  			loc[1] = '0' + v;
-@@ -16516,7 +16677,11 @@ static int load_file(const char *path, const char *name)
+@@ -16516,7 +16689,11 @@ static int load_file(const char *path, const char *name)
  
  /* the Open and Save As dialogs start where the document is */
  static int last_drive = -1;
@@ -542,7 +564,7 @@ index e4357ca..ff98db0 100644
  
  static void remember_dir(int drive, const char *path)
  {
-@@ -17392,6 +17557,9 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
+@@ -17392,6 +17569,9 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
  	f->v[0].drive = -1;
  	f->v[0].root = "/tmp";
  	f->nv = 1;
@@ -552,7 +574,7 @@ index e4357ca..ff98db0 100644
  	for (d = 0; d < 2; d++)
  		if (dicons[2 + d].state == VS_HFS) {
  			strcpy(f->v[f->nv].name, dicons[2 + d].name);
-@@ -17400,7 +17568,7 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
+@@ -17400,7 +17580,7 @@ static void file_dialog(int save, const char *defname, void (*k)(int, int, const
  			f->nv++;
  		}
  #ifdef UNIXHD
@@ -561,7 +583,7 @@ index e4357ca..ff98db0 100644
  	f->v[f->nv].drive = -1;
  	f->v[f->nv].root = "/hd";
  	f->v[f->nv].locked = 0;
-@@ -18868,7 +19036,9 @@ static void prefs_more(const char *b)
+@@ -18868,7 +19048,9 @@ static void prefs_more(const char *b)
  
  		if (p && p[6] >= '0' && p[6] <= '7' && p[7] >= '0' && p[7] < '0' + NALERT) {
  			snd_alert = p[7] - '0';
@@ -571,7 +593,7 @@ index e4357ca..ff98db0 100644
  		}
  	}
  	{
-@@ -18897,6 +19067,12 @@ static void prefs_more(const char *b)
+@@ -18897,6 +19079,12 @@ static void prefs_more(const char *b)
  			tb_style = p[10] - '0';
  		if ((p = strstr(b, "dock=")) && p[5] >= '0' && p[5] <= '2')
  			dock_pref = p[5] - '0';
@@ -584,7 +606,7 @@ index e4357ca..ff98db0 100644
  		if ((p = strstr(b, "dockset=")) && p[8] >= '0' && p[8] <= '9' && p[9] >= '0' && p[9] <= '9' &&
  		    p[10] >= 'A' && p[10] <= 'K' && (p[11] == '0' || p[11] == '1') &&
  		    (p[12] == '0' || p[12] == '1')) {	/* (its size, magnifying, bounce, minimizing) */
-@@ -19524,7 +19700,7 @@ static void menubar_win(void);
+@@ -19524,7 +19712,7 @@ static void menubar_win(void);
  
  enum { P_MON, P_DAY, P_YEAR, P_HOUR, P_MIN, P_AMPM, NP };
  enum { B_NET, B_WALL, B_SET, NB, B_UP = NB, B_DOWN, B_CPU, B_BAR0, B_COLOR = B_BAR0 + 3 };	/* (B_BAR0-2: the menu bar's) */
@@ -593,7 +615,7 @@ index e4357ca..ff98db0 100644
  		 * in its list -- no buttons for them here) */
  #define ST_NONET	1
  static const int st_bx[NB] = { 12, 12, ST_W - 12 - SBTN_W };
-@@ -19831,6 +20007,11 @@ static void st_draw(struct win *w, struct rect r)
+@@ -19831,6 +20019,11 @@ static void st_draw(struct win *w, struct rect r)
  		else
  			st_row(w, ROW2, P_HOUR, P_AMPM, ":");
  	}
@@ -605,7 +627,7 @@ index e4357ca..ff98db0 100644
  	for (up = 1; up >= 0; up--) {		/* the arrows: one up, one down */
  		int by = up ? ROW1 - 4 : ROW1 + 19, on = s->held == (up ? B_UP : B_DOWN), k;
  
-@@ -19844,6 +20025,10 @@ static void st_draw(struct win *w, struct rect r)
+@@ -19844,6 +20037,10 @@ static void st_draw(struct win *w, struct rect r)
  	}
  	text(x0 + 12, y0 + MSG_Y, s->msg, BLACK);
  #ifdef SND_PANEL
@@ -616,7 +638,7 @@ index e4357ca..ff98db0 100644
  	/* the time zone: its name in a box, a click the next one; and set
  	 * online, or not */
  	text(x0 + 12, y0 + ROWZ, "Zone:", BLACK);
-@@ -19864,6 +20049,7 @@ static void st_draw(struct win *w, struct rect r)
+@@ -19864,6 +20061,7 @@ static void st_draw(struct win *w, struct rect r)
  		}
  	}
  	text(x0 + 30, y0 + ROWA, "Set the clock from the Internet", BLACK);
@@ -624,7 +646,7 @@ index e4357ca..ff98db0 100644
  	/* the volume: Off, and seven bars rising, those up to it black */
  	text(x0 + 12, y0 + ROW3, "Volume:", BLACK);
  	fill(x0 + SX - 2, y0 + ROW3 - 2, x0 + SX + 28, y0 + ROW3 + font_h + 2, snd_vol ? WHITE : BLACK);
-@@ -19974,6 +20160,10 @@ static void st_draw(struct win *w, struct rect r)
+@@ -19974,6 +20172,10 @@ static void st_draw(struct win *w, struct rect r)
  	for (i = ST_NONET; i < NB; i++) {
  		int x = x0 + st_bx[i], y = y0 + SBTN_Y;
  
@@ -635,7 +657,7 @@ index e4357ca..ff98db0 100644
  #ifdef COLOR8
  		button8(x, y, SBTN_W, SBTN_H, st_blab[i], i == B_SET, i == s->held, 1);
  		continue;
-@@ -20165,6 +20355,10 @@ static void st_click(struct win *w, int x, int y, int dbl)
+@@ -20165,6 +20367,10 @@ static void st_click(struct win *w, int x, int y, int dbl)
  	int i, row = st_in(x, y, PX - 4, ROW1 - 3, AX - PX - 8, font_h + 6) ? 1 :
  		     st_in(x, y, PX - 4, ROW2 - 3, AX - PX - 8, font_h + 6) ? 2 : 0;
  
@@ -646,7 +668,7 @@ index e4357ca..ff98db0 100644
  	/* a double-click on the date or the time: typed */
  	if (row && !s->editing && row == s->last_row && now_ms() - s->last_click < 500) {
  		st_begin_edit(s, row);
-@@ -20247,7 +20441,11 @@ static void st_click(struct win *w, int x, int y, int dbl)
+@@ -20247,7 +20453,11 @@ static void st_click(struct win *w, int x, int y, int dbl)
  	}
  #endif
  	for (i = ST_NONET; i < NB; i++)
@@ -659,7 +681,7 @@ index e4357ca..ff98db0 100644
  			s->held = i;
  #ifdef CPU_MENU
  	if (cpu_menu_on() && st_in(x, y, CPB_X, ROW5 - 4, CPB_W, SBTN_H))
-@@ -20346,6 +20544,10 @@ static void st_key(struct win *w, const char *k, int n)
+@@ -20346,6 +20556,10 @@ static void st_key(struct win *w, const char *k, int n)
  	struct settings *s = w->data;
  	int ch = (u8)k[0];
  
@@ -670,7 +692,7 @@ index e4357ca..ff98db0 100644
  	if (n == 3 && k[0] == 033 && k[1] == '[')
  		ch = k[2] == 'A' ? 1001 : k[2] == 'B' ? 1002 : k[2] == 'C' ? 1003 : k[2] == 'D' ? 1004 : 0;
  	else if (n != 1)
-@@ -20520,6 +20722,10 @@ static void dk_list_init(void);
+@@ -20520,6 +20734,10 @@ static void dk_list_init(void);
  
  static int ap_can(int tb)		/* (a title bar's there to be had) */
  {
@@ -681,7 +703,7 @@ index e4357ca..ff98db0 100644
  #ifndef HAVE_METAL8
  	if (tb == TB_ALUMINUM)
  		return 0;
-@@ -20559,6 +20765,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
+@@ -20559,6 +20777,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
  		if (ap_tab != AT_WIN)
  			return 0;
  		x = 112 + (k % 4) * (AP_BW - 4 + 6), y = AP_Y + (k / 4) * 28, w = AP_BW - 4;
@@ -692,7 +714,7 @@ index e4357ca..ff98db0 100644
  		*lab = tbs[k];
  		*on = tb_style == k;
  	} else if (id < AB_BAR) {
-@@ -20581,6 +20791,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
+@@ -20581,6 +20803,10 @@ static int ap_ctl(int id, struct rect *r, const char **lab, int *on)
  		k = id - AB_SHOW;
  		if (ap_tab != AT_DOCK)
  			return 0;
@@ -703,7 +725,7 @@ index e4357ca..ff98db0 100644
  		x = 150 + (id < AB_BOUNCE ? k : id < AB_FX ? k - 3 : id < AB_RESET ? k - 5 : 0) * 106;
  		y = AP_DY(row[k]);
  		w = id == AB_RESET ? 3 * 100 + 12 : 100;
-@@ -21774,7 +21988,7 @@ static void wp_apply(struct wallp *p, int save)
+@@ -21774,7 +22000,7 @@ static void wp_apply(struct wallp *p, int save)
  	if (save) {		/* (with the rest the desktop keeps: NugPrefs:Desktop) */
  #ifdef UNIXHD
  		prefs_save();
@@ -712,7 +734,7 @@ index e4357ca..ff98db0 100644
  		if (0)
  #else
  		if (dicons[pf_vol].state != VS_HFS || dicons[pf_vol].locked) {
-@@ -22851,15 +23065,15 @@ static void network(void)
+@@ -22851,15 +23077,15 @@ static void network(void)
  static struct win *sw_win;
  static struct win sw_pane;
  static int sw_page = -1, sw_next = -1, sw_next_tab, sw_calling;
@@ -731,7 +753,7 @@ index e4357ca..ff98db0 100644
  
  /* ---- Display: the screen as the next start sets it ----
   *
-@@ -23041,8 +23255,10 @@ static int sw_height(void)
+@@ -23041,8 +23267,10 @@ static int sw_height(void)
  	int h = ST_H;
  
  	if (AP_H > h) h = AP_H;
@@ -742,7 +764,7 @@ index e4357ca..ff98db0 100644
  	return h;
  }
  
-@@ -23912,6 +24128,10 @@ static void bar_set(void)
+@@ -23912,6 +24140,10 @@ static void bar_set(void)
  			}
  	} else
  		for (i = 1; i < NMENUS; i++) {
@@ -753,7 +775,7 @@ index e4357ca..ff98db0 100644
  			mtitles[nbar] = desk_titles[i];
  			bar_k[nbar++] = i;
  		}
-@@ -24171,7 +24391,7 @@ static void dk_add(const char *name)
+@@ -24171,7 +24403,7 @@ static void dk_add(const char *name)
  	int i, bi = -1, sdk = -1;
  
  #ifdef FINDER
@@ -762,7 +784,7 @@ index e4357ca..ff98db0 100644
  		if ((d = dk_new(dicons[0].name, DK_HD, I_HD)))
  			d->term = 1;
  		return;
-@@ -24228,7 +24448,7 @@ static void dk_layout(int mx_)
+@@ -24228,7 +24460,7 @@ static void dk_layout(int mx_)
  	}
  	ndk = 0;
  	dk_list_init();
@@ -771,7 +793,7 @@ index e4357ca..ff98db0 100644
  	for (i = 0; i <= dk_nlist; i++) {	/* (the list's, a hole where one's to go) */
  		int n0 = ndk;
  
-@@ -25369,8 +25589,12 @@ static void term_about(void)
+@@ -25369,8 +25601,12 @@ static void term_about(void)
  {
  	/* (an alert: four lines, 47 characters each, at most) */
  	alert("NugTerm\n"
@@ -785,7 +807,7 @@ index e4357ca..ff98db0 100644
  	      "stops a command (Command is the Control key).",
  	      "OK", NULL, NULL);
  }
-@@ -25396,7 +25620,7 @@ static void app_switch(int i)
+@@ -25396,7 +25632,7 @@ static void app_switch(int i)
  
  		if (i == 0xfd) {
  			m[0] = 0;
@@ -794,7 +816,7 @@ index e4357ca..ff98db0 100644
  			    (char *)0);
  			alert(m, "OK", NULL, NULL);
  		} else if (i == 0xfc && f)
-@@ -27940,6 +28164,17 @@ static void sdk_scan(void)
+@@ -27940,6 +28176,17 @@ static void sdk_scan(void)
  #endif
  }
  
@@ -812,7 +834,7 @@ index e4357ca..ff98db0 100644
  static void sdk_run(int i)
  {
  	char p[80];
-@@ -28282,15 +28517,15 @@ static void open_sub(int item)
+@@ -28282,15 +28529,15 @@ static void open_sub(int item)
  	if (!(subitems = malloc(NPF * sizeof(*subitems))))
  		return;
  	if (!sub_apps) {
@@ -831,7 +853,7 @@ index e4357ca..ff98db0 100644
  			if (l[i].cat == mitems[item].arg) {
  				struct mitem *m = &subitems[sub_n++];
  
-@@ -28685,8 +28920,20 @@ static int mtitle_at(int x, int y)
+@@ -28685,8 +28932,20 @@ static int mtitle_at(int x, int y)
  
  static void hfsd_stop(void);
  
@@ -852,7 +874,7 @@ index e4357ca..ff98db0 100644
  	hfsd_stop();
  	kill(1, SIGTERM);	/* (as reboot: init's) */
  }
-@@ -28727,6 +28974,10 @@ out:
+@@ -28727,6 +28986,10 @@ out:
  
  static void do_shutdown(void)
  {
@@ -863,7 +885,7 @@ index e4357ca..ff98db0 100644
  	hfsd_stop();
  	kill(1, SIGUSR2);	/* (as poweroff) */
  }
-@@ -28933,6 +29184,11 @@ static void do_mitem(int i)
+@@ -28933,6 +29196,11 @@ static void do_mitem(int i)
  	case A_SDK:
  		sdk_run(m.arg);
  		break;
@@ -875,7 +897,7 @@ index e4357ca..ff98db0 100644
  #ifdef APPDISK
  	case A_PFAPP:
  		pf_app_open(pf_apps[m.arg]);
-@@ -29425,6 +29681,11 @@ static void mouse_up(void)
+@@ -29425,6 +29693,11 @@ static void mouse_up(void)
  				case A_SDK:
  					sdk_run(m.arg);
  					break;
@@ -887,7 +909,7 @@ index e4357ca..ff98db0 100644
  				case A_PFAPP:
  					pf_app_open(pf_apps[m.arg]);
  					break;
-@@ -29750,7 +30011,11 @@ static volatile sig_atomic_t going_down;
+@@ -29750,7 +30023,11 @@ static volatile sig_atomic_t going_down;
  
  static void on_term(int sig)
  {
@@ -899,7 +921,7 @@ index e4357ca..ff98db0 100644
  }
  
  static void shutdown_notice(void)
-@@ -30056,6 +30321,63 @@ static void pal_init(void)
+@@ -30056,6 +30333,63 @@ static void pal_init(void)
  }
  #endif
  
@@ -963,7 +985,7 @@ index e4357ca..ff98db0 100644
  int main(int argc, char **argv)
  {
  	struct fb_fix_screeninfo fix;
-@@ -30077,6 +30399,9 @@ int main(int argc, char **argv)
+@@ -30077,6 +30411,9 @@ int main(int argc, char **argv)
  		dicons[i].icon = dicon0[i].icon;
  		dicons[i].state = dicon0[i].state;
  	}
@@ -973,7 +995,7 @@ index e4357ca..ff98db0 100644
  #endif
  	keep_in(1);
  	tl("start", 0);
-@@ -30259,6 +30584,9 @@ int main(int argc, char **argv)
+@@ -30259,6 +30596,9 @@ int main(int argc, char **argv)
  	/* (the front panel's buttons, where there are any: the Color Classic's) */
  	if ((btn_fd = open("/proc/macplus_buttons", O_RDONLY | O_NONBLOCK | O_CLOEXEC)) >= 0)
  		fd_watch(btn_fd, btn_read);
@@ -983,7 +1005,7 @@ index e4357ca..ff98db0 100644
  #endif
  #ifdef MACDISK
  	bt("hfsd");
-@@ -30271,10 +30599,12 @@ int main(int argc, char **argv)
+@@ -30271,10 +30611,12 @@ int main(int argc, char **argv)
  	hfs_ask(prefs_read, 0, "c", "/hd/NugPrefs/Desktop", "/tmp/.prefs");
  #ifdef EDITOR
  	bt("network");
