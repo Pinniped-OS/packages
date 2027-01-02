@@ -101,10 +101,10 @@ index 0000000..9454409
 +.PHONY: all install clean
 diff --git a/wayland/NOTES.md b/wayland/NOTES.md
 new file mode 100644
-index 0000000..d611f44
+index 0000000..dae1db3
 --- /dev/null
 +++ b/wayland/NOTES.md
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,52 @@
 +# NugDesk on Wayland
 +
 +NugDesk, a Linux PC's or an ARM board's desktop: the 68030 Macs' color
@@ -121,6 +121,10 @@ index 0000000..d611f44
 +  surfaces: the desktop behind every window, and another in front for the
 +  menu bar, open menus, and NugDesk's own windows while one of them is the
 +  one in use. The pointer and keys go back as a PS/2 mouse's and evdev's.
++  NugDesk's screen keeps the size it started with. On another one (a tablet
++  turned) it's shown made to fit; on one that has only lost height (an
++  on-screen keyboard) it stays as big as it was and slides: to what's typed
++  or was clicked last, and on with the pointer or a tap at its edge.
 +- `compat.c` is linked into NugDesk and each app with the linker's `--wrap`:
 +  `open("/dev/...")` and the ioctls of a Mac's devices answered, the places
 +  NugDesk keeps its files in made the user's, and names longer than its 31
@@ -914,10 +918,10 @@ index 0000000..f13019f
 +}
 diff --git a/wayland/display.c b/wayland/display.c
 new file mode 100644
-index 0000000..5bb74d1
+index 0000000..2bbffc2
 --- /dev/null
 +++ b/wayland/display.c
-@@ -0,0 +1,1294 @@
+@@ -0,0 +1,1425 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * nugdesk-wayland: the machine NugDesk runs on, as a Wayland client.
@@ -1052,15 +1056,19 @@ index 0000000..5bb74d1
 +
 +static int out_w, out_h;		/* the surface's size, as the compositor says it */
 +static int scale120 = 120;		/* the output's scale, in 120ths */
-+static int pw, ph;			/* its real pixels */
++static int pw, ph;			/* our buffers' size: its real pixels (but see zoom) */
 +static int k = 1;			/* of them, to one of NugDesk's */
-+static int ox, oy;			/* where NugDesk's screen starts in them */
++static int ox, oy;			/* where NugDesk's screen starts in them (oy < 0: slid up) */
++static double zoom = 1;			/* of them, to one real pixel: 1, unless it's shown made to fit */
 +static int ready;			/* (the surfaces have their size) */
 +
 +static struct nwl_rect menus[4], windows[NWL_RECTS];
 +static int nmenus, nwindows, bar_h = 20, nug_front;
 +static uint32_t front_seq;
 +static uint8_t *cover;			/* [sh][sw / 8]: 8 pixels shown in front */
++
++/* our buffers' pixels, to one of the surface's */
++static double per(void) { return scale120 / 120.0 * zoom; }
 +
 +static void surf_dirty(struct surf *s, int y, int x0, int x1)
 +{
@@ -1159,6 +1167,8 @@ index 0000000..5bb74d1
 +	const uint8_t *p = was + (size_t)y * sw, *c = cover + (size_t)y * (sw / 8);
 +	int x, i;
 +
++	if (oy + y * k < 0 || oy + (y + 1) * k > ph)
++		return;			/* (slid out of view) */
 +	if (k == 1 && !s->front) {
 +		for (x = x0; x < x1; x++)
 +			*d++ = pal32[p[x]];
@@ -1246,13 +1256,13 @@ index 0000000..5bb74d1
 +static void front_input(void)
 +{
 +	struct wl_region *r = wl_compositor_create_region(comp);
-+	double f = scale120 / 120.0;
++	double f = per();
 +	int i;
 +
 +	if (nmenus)
 +		wl_region_add(r, 0, 0, out_w, out_h);
 +	else {
-+		wl_region_add(r, 0, 0, out_w, (int)((oy + bar_h * k) / f));
++		wl_region_add(r, 0, 0, out_w, max(0, (int)((oy + bar_h * k) / f)));
 +		for (i = 0; nug_front && i < nwindows; i++) {
 +			struct nwl_rect *w = &windows[i];
 +
@@ -1298,6 +1308,12 @@ index 0000000..5bb74d1
 +	front.want = 1;
 +}
 +
++/* the menu bar's rows, not for the Linux windows */
++static void zone(void)
++{
++	zwlr_layer_surface_v1_set_exclusive_zone(front.ls, max(0, (int)((oy + bar_h * k) / per())));
++}
++
 +/*
 + * The keys, NugDesk's: a click gives them to a layer that says "on demand",
 + * but not over a window that has them (labwc), and a window opened from the
@@ -1306,6 +1322,10 @@ index 0000000..5bb74d1
 + * could have them again. (With no keyboard too: it's what takes the front
 + * from the Linux window, so that a tap on it gives it back.)
 + */
++static int have_keys, had_keys;
++static long must_ms = -10000;		/* (when they were last a must) */
++static long now_ms(void);
++
 +static void keys_set(int how)
 +{
 +	zwlr_layer_surface_v1_set_keyboard_interactivity(front.ls, how);
@@ -1317,11 +1337,14 @@ index 0000000..5bb74d1
 +	(void)d, (void)t;
 +	wl_callback_destroy(cb);
 +	keys_set(ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++	must_ms = now_ms();
 +}
 +static const struct wl_callback_listener keys_ls = { keys_had };
 +
 +static void keys_want(void)
 +{
++	if (have_keys)			/* (labwc takes them away as the must ends) */
++		return;
 +	if (wl_proxy_get_version((struct wl_proxy *)shell) < 4)
 +		return;
 +	keys_set(ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
@@ -1368,7 +1391,7 @@ index 0000000..5bb74d1
 +	nmenus = nm, nwindows = nw;
 +	if (bh != bar_h) {
 +		bar_h = bh;
-+		zwlr_layer_surface_v1_set_exclusive_zone(front.ls, (int)((oy + bar_h * k) * 120 / scale120));
++		zone();
 +	}
 +	if (fs != front_seq) {
 +		front_seq = fs;
@@ -1395,7 +1418,7 @@ index 0000000..5bb74d1
 +	static void *maps[2];
 +	static size_t lens[2];
 +	static int n;
-+	double f = scale120 / 120.0;
++	double f = per();
 +	int side = 16 * k, fd, x, y;
 +	uint32_t *p;
 +	struct wl_shm_pool *pool;
@@ -1440,11 +1463,48 @@ index 0000000..5bb74d1
 +	wl_pointer_set_cursor(pointer, ptr_serial, ptr_surf, (int)(kc->hotx * k / f), (int)(kc->hoty * k / f));
 +}
 +
++/* ---- a screen with less height than NugDesk's: slid under it ---- */
++
++static long key_ms = -10000;		/* (when a key was last pressed) */
++
++static long now_ms(void)
++{
++	struct timespec t;
++
++	clock_gettime(CLOCK_MONOTONIC, &t);
++	return t.tv_sec * 1000L + t.tv_nsec / 1000000;
++}
++
++static int slides(void) { return sh * k > ph; }
++
++/* NugDesk's row y0 first in view, or as near as it goes */
++static void slide(int y0)
++{
++	int o = -min(max(y0, 0), sh - ph / k) * k;
++
++	if (!slides() || o == oy)
++		return;
++	oy = o;
++	zone();
++	front_input();
++	all_dirty();
++}
++
++/* NugDesk's rows y0 to y1 in view, if they aren't */
++static void slide_show(int y0, int y1)
++{
++	int top = -oy / k, rows = ph / k;
++
++	if (!slides() || (y0 >= top && y1 <= top + rows))
++		return;
++	slide(y1 - y0 > rows ? y0 : (y0 + y1 - rows) / 2);
++}
++
 +/* ---- what NugDesk has drawn ---- */
 +
 +static void look(void)
 +{
-+	int y, x0, x1;
++	int y, x0, x1, d0 = -1, d1 = 0;
 +
 +	if (!pix || !ready)
 +		return;
@@ -1468,9 +1528,16 @@ index 0000000..5bb74d1
 +		for (x1 = sw; x1 > x0 + 8 && !memcmp(a + x1 - 8, b + x1 - 8, 8); x1 -= 8)
 +			;
 +		memcpy(a + x0, b + x0, x1 - x0);
++		if (y >= bar_h) {
++			if (d0 < 0)
++				d0 = y;
++			d1 = y + 1;
++		}
 +		surf_dirty(&back, y, x0, x1);
 +		surf_dirty(&front, y, x0, x1);
 +	}
++	if (d1 && now_ms() - key_ms < 400)	/* (what's typed is kept in view) */
++		slide_show(d0, d1);
 +	ptr_shape(0);
 +	surf_show(&back);
 +	surf_show(&front);
@@ -1554,8 +1621,8 @@ index 0000000..5bb74d1
 +	} while (dx || dy);
 +}
 +
-+static int nug_x(double x) { return (int)((x * scale120 / 120.0 - ox) / k); }
-+static int nug_y(double y) { return (int)((y * scale120 / 120.0 - oy) / k); }
++static int nug_x(double x) { return (int)((x * per() - ox) / k); }
++static int nug_y(double y) { return (int)((y * per() - oy) / k); }
 +
 +static void press(int on)
 +{
@@ -1571,8 +1638,11 @@ index 0000000..5bb74d1
 +
 +/* ---- the pointer ---- */
 +
++#define EDGE	8
++
 +static double at_x, at_y;
 +static int moved;
++static long slid_ms = -10000;
 +
 +static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
 +{
@@ -1598,14 +1668,25 @@ index 0000000..5bb74d1
 +}
 +static void p_moved(void)
 +{
-+	if (moved)
++	if (moved) {
++		int was_y = oy;
++
++		if (slides() && at_y < EDGE)	/* (at an edge: on that way) */
++			slide(-oy / k - ph / k / 4);
++		else if (slides() && at_y > out_h - EDGE)
++			slide(-oy / k + ph / k / 4);
++		if (oy != was_y)
++			slid_ms = now_ms();
 +		mouse(nug_x(at_x), nug_y(at_y));
++	}
 +	moved = 0;
 +}
 +static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st)
 +{
 +	(void)d, (void)p, (void)serial, (void)t;
 +	p_moved();
++	if (st == WL_POINTER_BUTTON_STATE_PRESSED && now_ms() - slid_ms < 100)
++		return;			/* (a tap at the edge: that was to slide it) */
 +	if (b == BTN_LEFT)
 +		press(st == WL_POINTER_BUTTON_STATE_PRESSED);
 +}
@@ -1623,17 +1704,30 @@ index 0000000..5bb74d1
 +	.frame = p_frame, .axis_source = p_src, .axis_stop = p_stop, .axis_discrete = p_disc,
 +};
 +
-+/* ---- touch: one finger, a mouse with its button down ---- */
++/* ---- touch: one finger, a mouse with its button down; a second one on a
++ * screen that slides, and they slide it. Only where there's no pointer:
++ * labwc makes a pointer's clicks of it for who doesn't take touch, and those
++ * bring the keys along, which a touch doesn't ---- */
 +
 +static struct wl_touch *touch;
-+static int finger = -1;
++static int finger = -1, finger2 = -1;
++static double slide_y;			/* (where the second was, and its row then) */
++static int slide_from;
 +
 +static void t_down(void *d, struct wl_touch *t, uint32_t serial, uint32_t tm, struct wl_surface *s, int32_t id,
 +		   wl_fixed_t x, wl_fixed_t y)
 +{
 +	(void)d, (void)t, (void)serial, (void)tm, (void)s;
-+	if (finger >= 0)
++	if (finger >= 0) {
++		if (finger2 < 0 && slides()) {
++			finger2 = id;
++			slide_y = wl_fixed_to_double(y);
++			slide_from = -oy / k;
++			if (btn)
++				press(0);
++		}
 +		return;
++	}
 +	finger = id;
 +	mouse(nug_x(wl_fixed_to_double(x)), nug_y(wl_fixed_to_double(y)));
 +	press(1);
@@ -1641,24 +1735,30 @@ index 0000000..5bb74d1
 +static void t_up(void *d, struct wl_touch *t, uint32_t serial, uint32_t tm, int32_t id)
 +{
 +	(void)d, (void)t, (void)serial, (void)tm;
++	if (id == finger2)
++		finger2 = -2;		/* (the first does nothing more) */
 +	if (id != finger)
 +		return;
 +	finger = -1;
-+	press(0);
++	if (finger2 == -1)
++		press(0);
++	finger2 = -1;
 +}
 +static void t_motion(void *d, struct wl_touch *t, uint32_t tm, int32_t id, wl_fixed_t x, wl_fixed_t y)
 +{
 +	(void)d, (void)t, (void)tm;
-+	if (id == finger)
++	if (id == finger && finger2 == -1)
 +		mouse(nug_x(wl_fixed_to_double(x)), nug_y(wl_fixed_to_double(y)));
++	else if (id == finger2)
++		slide(slide_from + (int)((slide_y - wl_fixed_to_double(y)) * per() / k));
 +}
 +static void t_frame(void *d, struct wl_touch *t) { (void)d, (void)t; }
 +static void t_cancel(void *d, struct wl_touch *t)
 +{
 +	(void)d, (void)t;
-+	if (finger >= 0)
++	if (finger >= 0 && finger2 == -1)
 +		press(0);
-+	finger = -1;
++	finger = finger2 = -1;
 +}
 +static void t_shape(void *d, struct wl_touch *t, int32_t i, wl_fixed_t a, wl_fixed_t b) { (void)d, (void)t, (void)i, (void)a, (void)b; }
 +static void t_orient(void *d, struct wl_touch *t, int32_t i, wl_fixed_t a) { (void)d, (void)t, (void)i, (void)a; }
@@ -1681,6 +1781,8 @@ index 0000000..5bb74d1
 +{
 +	struct input_event e[2] = { { .type = EV_KEY, .code = (uint16_t)key, .value = v }, { .type = EV_SYN } };
 +
++	if (v)
++		key_ms = now_ms();
 +	cli_send(NWL_KEYS, e, sizeof(e));
 +}
 +
@@ -1778,11 +1880,12 @@ index 0000000..5bb74d1
 +static void k_enter(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s, struct wl_array *held)
 +{
 +	(void)d, (void)kb, (void)serial, (void)s, (void)held;
-+
++	have_keys = 1;
 +}
 +static void k_leave(void *d, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s)
 +{
 +	(void)d, (void)kb, (void)serial, (void)s;
++	have_keys = 0;
 +	rep_set(0, 0);
 +	info->mods = 0;
 +}
@@ -1835,6 +1938,8 @@ index 0000000..5bb74d1
 +		wl_keyboard_release(keyboard);
 +		keyboard = NULL;
 +	}
++	if (c & WL_SEAT_CAPABILITY_POINTER)
++		c &= ~WL_SEAT_CAPABILITY_TOUCH;
 +	if ((c & WL_SEAT_CAPABILITY_TOUCH) && !touch) {
 +		touch = wl_seat_get_touch(s);
 +		wl_touch_add_listener(touch, &touch_ls, NULL);
@@ -1892,6 +1997,15 @@ index 0000000..5bb74d1
 +static void tm_done(void *d, struct zwlr_foreign_toplevel_manager_v1 *m) { (void)d, (void)m; }
 +static const struct zwlr_foreign_toplevel_manager_v1_listener tm_ls = { tm_new, tm_done };
 +
++/* The keys gone from us to a Linux window: it was clicked. (Its state says
++ * nothing of it: to labwc it's been the active one all along.) */
++static void keys_gone(void)
++{
++	if (had_keys && !have_keys && linux_on && now_ms() - must_ms > 500)
++		nug_to_front(0);
++	had_keys = have_keys;
++}
++
 +/* ---- the start ---- */
 +
 +static void reg_add(void *d, struct wl_registry *r, uint32_t id, const char *i, uint32_t v)
@@ -1918,30 +2032,49 @@ index 0000000..5bb74d1
 +static const struct wl_registry_listener reg_ls = { reg_add, reg_del };
 +
 +/* the screen's place on the output, for the size that is now: the first
-+ * time, NugDesk's screen's own size too */
++ * time, NugDesk's screen's own size too, which it then keeps. So on another
++ * size it's shown made to fit (a tablet turned); but one that has only lost
++ * height (an on-screen keyboard came up) shows a part of it, as big as it was. */
 +static void layout(void)
 +{
++	static int whole_w, whole_h;	/* (what it was last made to fit) */
++	static double fit;
 +	const char *e = getenv("NUGDESK_SCALE"), *z = getenv("NUGDESK_SIZE");
-+	int fixed = was != NULL;	/* (NugDesk has it) */
++	int w = (out_w * scale120 + 60) / 120, h = (out_h * scale120 + 60) / 120;
++	int top = oy < 0 ? -oy / k : 0;
 +
-+	pw = (out_w * scale120 + 60) / 120;
-+	ph = (out_h * scale120 + 60) / 120;
-+	if (!fixed) {
-+		k = e && atoi(e) > 0 ? atoi(e) : max(1, min(pw / MIN_W, ph / MIN_H));
-+		sw = pw / k;
-+		sh = ph / k;
++	if (!was) {
++		k = e && atoi(e) > 0 ? atoi(e) : max(1, min(w / MIN_W, h / MIN_H));
++		sw = w / k;
++		sh = h / k;
 +		if (z && sscanf(z, "%dx%d", &sw, &sh) != 2)
 +			die("NUGDESK_SIZE=%s: not WxH", z);
 +		sw = min(sw & ~7, MAX_W);
 +		sh = min(sh, MAX_H);
 +		if (sw < 512 || sh < 342)
-+			die("the screen is %d x %d: NugDesk needs 512 x 342", pw, ph);
-+	} else
-+		k = max(1, min(pw / sw, ph / sh));	/* (a new output: as big as fits) */
-+	if (pw < sw * k || ph < sh * k)
-+		die("the screen is now %d x %d, too small for NugDesk's %d x %d", pw, ph, sw, sh);
++			die("the screen is %d x %d: NugDesk needs 512 x 342", w, h);
++		if (w < sw * k || h < sh * k)
++			die("the screen is %d x %d, too small for %d x %d", w, h, sw * k, sh * k);
++	}
++	if (w != whole_w || h >= whole_h) {
++		whole_w = w, whole_h = h;
++		fit = min((double)w / sw, (double)h / sh);
++		if ((int)fit >= fit * .8)	/* (whole pixels, if it's nearly as big) */
++			fit = (int)fit;
++		if (!was)
++			fit = k;
++	}
++	k = (int)ceil(fit);
++	zoom = k / fit;
++	pw = max((int)(w * zoom + .5), sw * k);	/* (sw * k, or a pixel less: rounded) */
++	ph = max((int)(h * zoom + .5), k);
 +	ox = (pw - sw * k) / 2;
-+	oy = ph - sh * k > k ? (ph - sh * k) / 2 : 0;	/* (a row or two over: at the bottom) */
++	if (ph < sh * k) {
++		oy = -top * k;
++		slide(top);
++		slide_show(kc->y - 20, kc->y + 20);	/* (what was clicked last) */
++	} else
++		oy = ph - sh * k > k ? (ph - sh * k) / 2 : 0;	/* (a row or two over: at the bottom) */
 +}
 +
 +static void sized(void)
@@ -1953,7 +2086,8 @@ index 0000000..5bb74d1
 +	surf_alloc(&front);
 +	wp_viewport_set_destination(back.vp, out_w, out_h);
 +	wp_viewport_set_destination(front.vp, out_w, out_h);
-+	zwlr_layer_surface_v1_set_exclusive_zone(front.ls, (oy + bar_h * k) * 120 / scale120);
++	zwlr_layer_surface_v1_set_size(front.ls, 0, out_h);
++	zone();
 +	front_input();
 +	ready = 1;
 +	all_dirty();
@@ -2181,6 +2315,7 @@ index 0000000..5bb74d1
 +		}
 +		if (wl_display_dispatch_pending(dpy) < 0)
 +			die("the compositor's gone: %s", strerror(wl_display_get_error(dpy)));
++		keys_gone();
 +		for (i = n - 1; i >= 0; i--)
 +			if (p[4 + i].revents && !cli_read(i, &drawn))
 +				cli_drop(i);
@@ -3959,17 +4094,19 @@ index 0000000..008a780
 +}
 diff --git a/wayland/test/session.sh b/wayland/test/session.sh
 new file mode 100644
-index 0000000..6aff8a5
+index 0000000..c601963
 --- /dev/null
 +++ b/wayland/test/session.sh
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,81 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-only
 +# session.sh LIBEXEC SHARE [SHOT.png]: the NugDesk session run on a screen
 +# that isn't there (labwc's headless one), by a script: an app opened, a
 +# command typed in NugTerm, then Log Out. Fails if the command didn't run, the
 +# session didn't end by itself, NugDesk crashed on the way, or the screen
-+# (with grim) was blank. With wtype, there's a keyboard from the start, as on
++# (with grim) was blank. With wlr-randr, the screen loses height, turns and
++# comes back on the way (a tablet's keyboard, a tablet turned), and NugDesk
++# must not start again for it. With wtype, there's a keyboard from the start, as on
 +# a real computer: its first events come while NugDesk is starting.
 +set -u
 +libexec=$1 share=$2 shot=${3:-}
@@ -3982,7 +4119,7 @@ index 0000000..6aff8a5
 +open NugTerm
 +wait 1500
 +key uname -m > typed\n
-+wait 4000
++wait 6000
 +move 21 9
 +down
 +up
@@ -4014,6 +4151,19 @@ index 0000000..6aff8a5
 +	sleep .5
 +	[ -s "$t/home/typed" ] && break
 +done
++if command -v wlr-randr > /dev/null; then
++	for m in 1280x300 720x1280 720x500 1280x720; do
++		WAYLAND_DISPLAY=$(cd "$t/run" && ls | grep -m1 '^wayland-[0-9]*$') \
++			wlr-randr --output HEADLESS-1 --custom-mode "$m" || touch "$t/nosize"
++		sleep .4
++	done
++fi
++# What's typed on a keyboard reaches the window NugDesk opened last
++if command -v wtype > /dev/null; then
++	WAYLAND_DISPLAY=$(cd "$t/run" && ls | grep -m1 '^wayland-[0-9]*$') wtype 'uname -s > keys' -k Return
++	sleep .5
++	[ -s "$t/home/keys" ] || touch "$t/nokeys"
++fi
 +colors=
 +if command -v grim > /dev/null; then
 +	WAYLAND_DISPLAY=$(cd "$t/run" && ls | grep -m1 '^wayland-[0-9]*$') grim -t ppm "$t/shot.ppm" &&
@@ -4022,9 +4172,10 @@ index 0000000..6aff8a5
 +fi
 +wait $session
 +st=$?
++[ ! -e "$t/nokeys" ] || echo "session.sh: what a keyboard typed went nowhere"
 +echo "session.sh: ended with $st; typed: $(cat "$t/home/typed" 2> /dev/null); colors on the screen: ${colors:-not looked}"
 +crashed=$(grep -c 'NugDesk ended with' "$t/log")
-+if [ $st -ne 0 ] || [ "$crashed" -ne 0 ] || [ "$(cat "$t/home/typed" 2> /dev/null)" != "$(uname -m)" ] || [ "${colors:-99}" -lt 8 ]; then
++if [ $st -ne 0 ] || [ -e "$t/nosize" ] || [ -e "$t/nokeys" ] || [ "$crashed" -ne 0 ] || [ "$(cat "$t/home/typed" 2> /dev/null)" != "$(uname -m)" ] || [ "${colors:-99}" -lt 8 ]; then
 +	cat "$t/log"
 +	exit 1
 +fi
