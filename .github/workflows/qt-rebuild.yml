@@ -44,7 +44,7 @@ jobs:
       # As in kernel-release.yml: without the KERNEL_BUMP_TOKEN secret the
       # pull request can't be opened by Actions and wouldn't start CI.
       - if: steps.bump.outputs.version != ''
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ secrets.KERNEL_BUMP_TOKEN || github.token }}
           branch: chore/qt-${{ steps.bump.outputs.version }}
